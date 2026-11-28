@@ -5867,6 +5867,50 @@ function rectifyNov24TecStages(){
 }
 rectifyNov24TecStages();
 
+function importNov25ReportOnce(){
+ const day='2026-11-25',origin='fechamento-2026-11-25',key='central-estudos-relatorio-20261125-v1';
+ try{if(localStorage.getItem(key)==='1')return;}catch(e){}
+ const rows=[["Q-078","Estudo inicial","TEC",2,6,0,0,1,"Parcial, com desempenho favorável","Pontual","Normal","Autoavaliação: Seguro. Docente: Parcial, com desempenho favorável. Intensidade: Normal. Consolidar o fundamento do erro inseguro, corrigido integralmente; unidade específica não informada. Sem consulta; ineditismo declarado; erros e acertos inseguros integralmente tratados. Domínio consolidado formal, prioridade, densidade, erros críticos, próximas datas não informados.",null,"Seguro"],["Q-079","Estudo inicial","TEC",1,2,0,0,0,"Parcial provisório","Dispensável","Normal","Autoavaliação: Seguro. Docente: Parcial provisório. Intensidade: Normal. Amostra reduzida; abrangência do domínio não comprovada; sem dificuldade objetiva nas questões. Sem consulta; ineditismo declarado; erros e acertos inseguros integralmente tratados. Domínio consolidado formal, prioridade, densidade, erros críticos, próximas datas não informados.",null,"Seguro"],["Q-081","Estudo inicial","TEC",1,2,0,0,0,"Parcial provisório","Dispensável","Normal","Autoavaliação: Seguro. Docente: Parcial provisório. Intensidade: Normal. Amostra reduzida; domínio abrangente não demonstrado; sem dificuldade objetiva. Sem consulta; ineditismo declarado; erros e acertos inseguros integralmente tratados. Domínio consolidado formal, prioridade, densidade, erros críticos, próximas datas não informados.",null,"Seguro"],["Q-083","Estudo inicial","TEC",1,1,0,0,0,"Parcial provisório, com evidência muito limitada","Dispensável","Normal","Autoavaliação: Seguro. Docente: Parcial provisório, com evidência muito limitada. Intensidade: Normal. Amostra unitária; ressalva metodológica; sem dificuldade objetiva. Sem consulta; ineditismo declarado; erros e acertos inseguros integralmente tratados. Domínio consolidado formal, prioridade, densidade, erros críticos, próximas datas não informados.",null,"Seguro"],["Q-075","D+1","TEC",4,18,0,0,2,"Parcial em consolidação, com evolução favorável","Pontual","Normal","Autoavaliação: Seguro. Docente: Parcial em consolidação, com evolução favorável. Intensidade: Normal. Base 24/11; retenção semelhante; pendências parcialmente superadas; +4,29 p.p. aproveitamento e −9,05 p.p. insegurança; dois erros corrigidos integralmente. Sem consulta; ineditismo declarado; erros e acertos inseguros integralmente tratados. Domínio consolidado formal, prioridade, densidade, erros críticos, próximas datas não informados.",null,"Seguro"],["Q-080","Estudo inicial","TEC",2,4,0,0,0,"Parcial provisório, com desempenho favorável","Dispensável","Normal","Autoavaliação: Seguro. Docente: Parcial provisório, com desempenho favorável. Intensidade: Normal. Amostra reduzida; ressalva de abrangência; sem dificuldade objetiva. Sem consulta; ineditismo declarado; erros e acertos inseguros integralmente tratados. Domínio consolidado formal, prioridade, densidade, erros críticos, próximas datas não informados.",null,"Seguro"],["Q-082","Estudo inicial","TEC",2,4,0,0,1,"Parcial, com fragilidade pontual","Pontual","Normal","Autoavaliação: Seguro. Docente: Parcial, com fragilidade pontual. Intensidade: Normal. Consolidar fundamento do erro inseguro corrigido; funcionalidade específica não informada. Sem consulta; ineditismo declarado; erros e acertos inseguros integralmente tratados. Domínio consolidado formal, prioridade, densidade, erros críticos, próximas datas não informados.",null,"Seguro"],["C-LP-LING-017","D+1","TEC",3,5,2,0,0,"Parcial em evolução favorável","Pontual","Normal","Autoavaliação: Seguro. Docente: Parcial em evolução favorável. Intensidade: Normal. Base 24/11; retenção semelhante; declaração: não havia pendências; +25 p.p. aproveitamento e −21,43 p.p. insegurança; dois AI estudados; reforço e intensidade reduzidos. Sem consulta; ineditismo declarado; erros e acertos inseguros integralmente tratados. Domínio consolidado formal, prioridade, densidade, erros críticos, próximas datas não informados.",null,"Seguro"],["C-LP-LING-018","D+1","TEC",20,19,3,0,6,"Parcial, com dificuldades persistentes e regressão quantitativa","Pontual prioritário","Aprofundada","Autoavaliação: Parcial. Docente: Parcial, com dificuldades persistentes e regressão quantitativa. Intensidade: Aprofundada. Base 24/11; retenção semelhante; pendências parcialmente superadas; −4,19 p.p. aproveitamento e +8 p.p. insegurança; 6 EI e 3 AI tratados; prioridade mantida; causa atual não informada. Sem consulta; ineditismo declarado; erros e acertos inseguros integralmente tratados. Domínio consolidado formal, prioridade, densidade, erros críticos, próximas datas não informados.",null,"Parcial"]];
+ const sums=source=>rows.filter(r=>r[2]===source).reduce((a,r)=>a.map((v,i)=>v+r[3+i]),[0,0,0,0,0]);
+ if(rows.length!==9||JSON.stringify(sums('ChatGPT'))!=='[0,0,0,0,0]'||JSON.stringify(sums('TEC'))!=='[36,61,5,0,10]')throw Error('Fechamento 25/11: totais divergentes.');
+ let changed=false,conflicts=[];
+ const set=(obj,fields)=>{for(const [k,v] of Object.entries(fields))if(v!==undefined&&JSON.stringify(obj[k])!==JSON.stringify(v)){obj[k]=v;changed=true;}};
+ for(const [id,stage,source,minutes,cs,cu,ws,wu,teacherDomain,reinforcement,depth,notes,planned,selfAssessment] of rows){
+  const u=planById.get(id);if(!u)throw Error('Fechamento 25/11: tópico ausente '+id);
+  const topic=u.code+' — '+u.title,initial=stage==='Estudo inicial';
+  const same=x=>!x.resetForRedo&&(x.planId===id||(x.subject===u.subject&&topicKey(x)===topicKey({subject:u.subject,topic})));
+  const stageMatch=x=>x.stage===stage||stageForContact(x.contact)===stage||(initial&&!x.stage&&x.contact==='1º contato');
+  const matching=studyData.attempts.filter(x=>same(x)&&x.date===day&&x.source===source&&stageMatch(x));
+  if(matching.length>1||matching.some(x=>[x.cs,x.cu,x.ws,x.wu].some((v,i)=>Number(v||0)!==[cs,cu,ws,wu][i]))){
+   conflicts.push(id+' '+stage);continue;
+  }
+  const done=studyData.studies.filter(s=>same(s)&&s.status==='Concluído');
+  let study=done.find(s=>s.date===day)||done[0];
+  if(initial&&!study){
+   study=studyData.studies.find(s=>same(s)&&s.status!=='Concluído');
+   if(!study){study={id:'central-20261125-'+id.toLowerCase()+'-initial'};studyData.studies.push(study);changed=true;}
+   set(study,{planId:id,subject:u.subject,topic,activity:u.flow==='C'?'Complementação (TEC)':u.flow==='Q'?'Questões':'Aprofundamento',status:'Concluído',date:day,durationMinutes:minutes,plannedDate:planned||study.plannedDate||undefined,reportId:origin,recordOrigin:origin,completionConfirmed:true});
+  }else if(initial&&study.date!==day){conflicts.push(id+' data inicial');continue;}
+  const contact=source==='TEC'?(initial?'1º contato':'2º contato'):(initial?'Estudo inicial':'Revisão '+stage);
+  const total=cs+cu+ws+wu,correct=cs+cu,domain=operationalDomainFromCounts(correct,total,null);
+  let a=matching[0];
+  if(!a){a={id:'central-20261125-'+id.toLowerCase()+'-'+(initial?'initial':'d1')};studyData.attempts.push(a);changed=true;}
+  set(a,{planId:id,studyId:study?.id||a.studyId||null,subject:u.subject,topic,stage,source,contact,date:day,durationMinutes:minutes,cs,cu,ws,wu,correctOther:0,wrongOther:0,questionsAnswered:total,domain,teacherDomain,reinforcement,nextReviewDepth:depth,...(source==='TEC'?{nextTecIntensity:depth,correctedErrors:ws+wu,insecureCorrectStudied:cu}:{}),pedagogicalNotes:notes,reportId:origin,recordOrigin:origin,completionConfirmed:true,completionStatus:'Concluída',effectiveDateConfirmed:true,formalCompletion:'Confirmada',invalidatedQuestions:0,selfAssessment,correctedErrors:ws+wu,insecureCorrectStudied:cu,withoutConsultation:true,...(source==='TEC'?{allQuestionsNew:true}:{}),...(id==='A-058'?{focus:'Art. 33 §1º e art. 35 §2º: mínimo 3 inéditas por dispositivo; reforço AI Q11/Q25/Q41/Q47',starPoints:['art. 33 §1º','art. 34 II','art. 35 caput e §§2º,3º,4º','art. 36 II','art. 38 caput e parágrafo único'],originalReviewRecommendation:'D+7 principal 04/12/2026',theoryWordsApprox:1550,correctionCountedWords:761,correctionExcludedWords:165}:{} )});
+  if(!initial){
+   const rr=studyData.reviews.filter(r=>same(r)&&r.stage===stage);
+   let rev=rr.find(r=>r.doneDate===day)||rr.find(r=>r.status!=='Realizada'&&!r.doneDate);
+   if(!rev&&rr.some(r=>r.status==='Realizada')){conflicts.push(id+' revisão já realizada em outra data');continue;}
+   if(!rev){rev={id:'central-20261125-'+id.toLowerCase()+'-d1-review'};studyData.reviews.push(rev);changed=true;}
+   set(rev,{planId:id,studyId:study?.id||rev.studyId||id,subject:u.subject,topic,stage,status:'Realizada',plannedDate:planned||rev.plannedDate||day,doneDate:day,contact,source,durationMinutes:minutes,completionConfirmed:true,effectiveDateConfirmed:true,reportId:origin,recordOrigin:origin,documentaryNotes:notes});
+   for(const k of ['skipped','adaptiveSkip','manualD1Reactivated','skippedAt','skippedReason','adaptiveOptional'])if(Object.prototype.hasOwnProperty.call(rev,k)){delete rev[k];changed=true;}
+  }
+ }
+ if(changed&&!writeData())return;
+ if(conflicts.length){console.warn('Fechamento 25/11: registros conflitantes preservados para auditoria',conflicts);return;}
+ try{localStorage.setItem(key,'1')}catch(e){}
+}
+importNov25ReportOnce();
+
 function importNov26ReportOnce(){
  const day='2026-11-26',origin='fechamento-2026-11-26',key='central-estudos-relatorio-20261126-v1';
  try{if(localStorage.getItem(key)==='1')return;}catch(e){}
