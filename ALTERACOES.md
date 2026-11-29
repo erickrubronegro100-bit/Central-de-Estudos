@@ -1,5 +1,11 @@
 # Registro de alterações — Central de Estudos
 
+## 29/11/2026 — Redistribuição da Semana 6 por ausência de estudo no domingo
+
+- Domingo 29/11 sem metas novas A/Q; saldo integral da Semana 6 redistribuído de segunda 30/11 a sexta 04/12 em blocos consecutivos e equilibrados, sem alterar a meta semanal, a sequência dos fluxos ou os sábados livres. Registros eventualmente existentes em 29/11 permanecem preservados, sem novas conclusões presumidas. Mantidas as regras das semanas seguintes.
+- Revisões obrigatórias não realizadas previstas em 29/11: D+1 para 30/11; D+7 entre 30/11 e 02/12, conforme a menor carga de revisões obrigatórias. Datas-base e revisões realizadas ou facultativas preservadas; D+30 continua facultativa. Complementações TEC já liberadas para 29/11, inclusive LP/LING/TEC 22 e 23 se pendentes, são distribuídas de 30/11 a 02/12 em ordem integrada, com datas programadas estáveis e sem baixa fictícia. Reaplicação idempotente após sincronização.
+- Validação: JavaScript compilado; 2.911 combinações de metas A/Q testadas sem omissão, duplicidade ou inversão da sequência dos aprofundamentos; simulações de revisão e de complementação confirmam idempotência e preservação dos registros realizados. Publicação Netlify e execução integral com os dados locais/sincronizados do usuário não verificadas. Commits `c9487f0ee9460b5b448fae893026185798260285` e `cc1cc998bd6e4752a9f70710d3190812e09d28e3`.
+
 ## 28/11/2026 — Fechamento da Semana 5, 31 antigos facultativos obrigatórios e resumo semanal
 
 - Importação idempotente do fechamento definitivo de 27/11: 11 atividades (1 aprofundamento inicial, 5 questões iniciais TEC, 3 complementações iniciais TEC, 2 D+1), 114 questões válidas (89 AS, 13 AI, 1 ES, 11 EI), 102 acertos, 12 erros, 52 min (27 ChatGPT + 25 TEC). Preservadas autoavaliação, diagnóstico docente, reforço, foco, datas-base e decisões condicionais; RICD 24 com D+7 em 04/12; adiamentos LP/LING/TEC 22 e 23 para 29/11, sem baixa fictícia. Importação de 25/11 a partir da planilha sincronizada (9 TEC, 76 questões, 66 acertos, 36 min), antes de 26 e 27, preservando conflitos preexistentes.
