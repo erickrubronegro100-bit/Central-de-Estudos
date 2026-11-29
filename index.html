@@ -3015,7 +3015,7 @@ function nextValidStudyDate(day){
  return null;
 }
 
-function complementGate(u,originalOnly=false){
+function complementGate(u){
  if(!u||u.flow!=="C")return null;
  const existing=studyData.studies.filter(x=>x.planId===u.id&&!x.resetForRedo);
  const finished=existing.find(x=>x.status==="Concluído"),progress=existing.find(x=>x.status==="Em andamento");
@@ -3033,18 +3033,38 @@ function complementGate(u,originalOnly=false){
  // Adiamentos expressos de 27/11: primeira data disponível na próxima semana.
  if(ready&&!finished&&['C-LP-LING-022','C-LP-LING-023'].includes(u.id)&&(!scheduled||scheduled<'2026-11-29'))scheduled='2026-11-29';
  const notPerformed=existing.find(x=>x.status==='Não realizada'&&x.wasNotPerformed);
- // 29/11 sem execução: distribuir apenas complementações liberadas e pendentes,
- // preservando a sequência integrada, a data de liberação e as conclusões reais.
- if(!originalOnly&&ready&&!finished&&!notPerformed&&scheduled==='2026-11-29'){
-  const candidates=planUnits.filter(x=>x.flow==='C').filter(x=>{
-   const g=complementGate(x,true);
-   return g.scheduled==='2026-11-29'&&['Liberado','Em andamento'].includes(g.status);
-  }).sort((a,b)=>(integratedSequenceOrder.get(a.id)??a.order)-(integratedSequenceOrder.get(b.id)??b.order)||a.id.localeCompare(b.id));
-  const i=candidates.findIndex(x=>x.id===u.id);
-  if(i>=0)scheduled=['2026-11-30','2026-12-01','2026-12-02'][Math.min(2,Math.floor(i*3/candidates.length))];
- }
- const status=finished?"Concluído":progress?"Em andamento":notPerformed?"Não realizada":ready?"Liberado":"Bloqueado";
+  const status=finished?"Concluído":progress?"Em andamento":notPerformed?"Não realizada":ready?"Liberado":"Bloqueado";
  return {status,ready,releasedAt,scheduled,requirements,record:finished||progress||notPerformed||null};
+}
+
+// Datas explícitas e estáveis: a conclusão de um caderno não antecipa os demais.
+function replanNov29Complements(){
+ const candidates=planUnits.filter(u=>u.flow==='C').map(u=>({u,g:complementGate(u)}))
+  .filter(({g})=>g.scheduled==='2026-11-29'&&['Liberado','Em andamento'].includes(g.status))
+  .sort((a,b)=>(integratedSequenceOrder.get(a.u.id)??a.u.order)-(integratedSequenceOrder.get(b.u.id)??b.u.order)||a.u.id.localeCompare(b.u.id));
+ const days=['2026-11-30','2026-12-01','2026-12-02'];
+ const used=days.map(d=>planUnits.filter(u=>u.flow==='C').filter(u=>{
+  const g=complementGate(u);return g.scheduled===d&&['Liberado','Em andamento'].includes(g.status);
+ }).length);
+ let previous=0,changed=false;
+ for(const {u,g} of candidates){
+  const available=days.map((d,i)=>i).filter(i=>i>=previous);
+  const index=available.reduce((best,i)=>used[i]<used[best]?i:best,available[0]);
+  previous=index;used[index]++;
+  let row=studyData.studies.find(x=>x.planId===u.id&&!x.resetForRedo&&x.status!=='Concluído'&&x.plannedDate)||
+   studyData.studies.find(x=>x.planId===u.id&&!x.resetForRedo&&x.status!=='Concluído');
+  if(!row){
+   row={id:'central-20261129-replan-'+u.id.toLowerCase(),planId:u.id,subject:u.subject,
+    topic:u.code+' — '+u.title,activity:'Complementação (TEC)',status:'Planejado',
+    recordOrigin:'Reprogramação da Semana 6'};
+   studyData.studies.push(row);
+  }
+  if(!row.originalPlannedDate)row.originalPlannedDate=row.plannedDate||g.scheduled;
+  row.plannedDate=days[index];
+  row.rescheduledReason='29/11 sem estudo: complementação redistribuída na Semana 6.';
+  changed=true;
+ }
+ if(changed)writeData();
 }
 
 function complementMetrics(u){
@@ -3596,7 +3616,7 @@ function weeklySelectedDetails(data,w){
  const shownA=rows.filter(u=>u.flow==='A'),shownQ=rows.filter(u=>u.flow==='Q'),shownC=rows.filter(u=>u.flow==='C');
  const empty='<p class="weekly-empty">Nenhum tópico nesta categoria.</p>';
  return '<section class="weekly-selected"><h2>Semana '+w.number+' · '+weekRange(w)+'</h2>'+
- '<p class="weekly-note">Meta da semana: '+w.quotaA+' aprofundamentos, '+w.quotaQ+' tópicos de Questões e '+w.quotaC+' complementações TEC liberadas. Semana 5 encerrada com execução preservada. Os 31 antigos residuais são obrigatórios; as Semana 6: 29/11 sem estudo; saldo A/Q integral de 30/11 a 04/12. Semanas 7 a 11 seguem de domingo a sexta. Sábados livres. As metas futuras podem ser ajustadas ao encerramento de cada semana; complementações seguem liberação própria.</p>'+
+ '<p class="weekly-note">Meta da semana: '+w.quotaA+' aprofundamentos, '+w.quotaQ+' tópicos de Questões e '+w.quotaC+' complementações TEC liberadas. Semana 5 encerrada com execução preservada. Os 31 antigos residuais são obrigatórios. Semana 6: 29/11 sem estudo; saldo A/Q integral de 30/11 a 04/12. Semanas 7 a 11 seguem de domingo a sexta. Sábados livres. As metas futuras podem ser ajustadas ao encerramento de cada semana; complementações seguem liberação própria.</p>'+
  '<div class="weekly-kpi">'+
  metricCard('Aprofundamento realizado',w.doneA)+
  metricCard('Questões realizadas',w.doneQ)+
@@ -3632,7 +3652,7 @@ function renderWeeklyWorkspace(){
  }).join('');
  const history=weeklyHistoricalComparison(d),historicalDone=history.done,historicalIdeal=history.ideal;
  return weeklySnapshot()+
- '<p class="weekly-pause">Somente domingo 22/11 aparece na Semana 5 com 0 A + 0 Q, reservado para atividades atrasadas. Semana 5 encerrada em 27/11: preserva a execução efetiva. Os 31 tópicos antes facultativos passam a integrar as metas obrigatórias. Todo o saldo A/Q foi redistribuído entre as Semanas 6–11; as metas TEC continuam independentes; 29/11 sem estudo; metas da Semana 6 redistribuídas de 30/11 a 04/12. Semanas 7 a 11 de domingo a sexta. Sábados livres. De 10 a 15/01 não há metas A/Q. A distribuição futura é provisória e poderá ser recalculada após cada encerramento semanal, mantendo o histórico e a sequência pedagógica. As complementações TEC possuem liberação própria. Clique no número de uma semana para consultar seus tópicos e use o Cronograma de estudos do dia para selecionar qualquer data dessas sete semanas.</p>'+
+ '<p class="weekly-pause">Domingo 22/11 e segunda 23/11 aparecem na Semana 5 com 0 A + 0 Q, reservados para atividades atrasadas. Semana 5 encerrada em 27/11: preserva a execução efetiva. Os 31 tópicos antes facultativos passam a integrar as metas obrigatórias. Todo o saldo A/Q foi redistribuído entre as Semanas 6–11; as metas TEC continuam independentes; 29/11 sem estudo; metas da Semana 6 redistribuídas de 30/11 a 04/12. Semanas 7 a 11 de domingo a sexta. Sábados livres. De 10 a 15/01 não há metas A/Q. A distribuição futura é provisória e poderá ser recalculada após cada encerramento semanal, mantendo o histórico e a sequência pedagógica. As complementações TEC possuem liberação própria. Clique no número de uma semana para consultar seus tópicos e use o Cronograma de estudos do dia para selecionar qualquer data dessas sete semanas.</p>'+
  '<div class="weekly-kpi">'+metricCard('Ideal histórico A/Q/C — Até semana atual (Semana '+history.weekNumber+')',historicalIdeal)+metricCard('Realizado histórico A/Q/C — Até semana atual (Semana '+history.weekNumber+')',historicalDone)+metricCard('Diferença histórica A/Q/C',(historicalDone-historicalIdeal>0?'+':'')+(historicalDone-historicalIdeal))+metricCard('Total de Aprofundamento',A.length)+metricCard('Total de Questões',Q.length)+metricCard('Complementação cadastrada',C.length)+'</div>'+
  panel('Metas semanais — Previsto × Realizado','Metas futuras: Semana 5 encerrada; 31 antigos facultativos incluídos no total obrigatório de aprofundamento; saldo A e Q distribuído equitativamente; Semana 6 de segunda a sexta (30/11 a 04/12), sem metas em 29/11; Semanas 7–11 de domingo a sexta; sábados livres. De 10 a 15/01, nenhuma meta A/Q. O saldo compara o ideal histórico ao realizado.','<div class="platform-scroll"><table class="platform-table weekly-table"><thead><tr><th>Semana</th><th>Período</th><th>Meta A</th><th>Feito A</th><th>Meta Q</th><th>Feito Q</th><th>Meta C</th><th>Feito C</th><th>Meta Total</th><th>Feito Total</th><th>Pendentes</th><th>Ideal histórico A/Q/C</th><th>Saldo A/Q/C</th><th>Situação</th></tr></thead><tbody>'+rows+'</tbody></table></div>')+
  (selected?weeklySelectedDetails(d,selected):'<p class="weekly-note">Todas as semanas planejadas foram encerradas.</p>');
@@ -6038,6 +6058,7 @@ importNov27ReportOnce();
 
 reconcileStudyRevisions();
 rebuildWeeklyPlan();
+replanNov29Complements();
 installComplementationEvents();
 // Integração em memória: mantém a página, navegação e dados locais.
 // Não substitui formulários abertos nem exige recarregar o documento.
@@ -6051,6 +6072,7 @@ window.centralStudySyncApply=function(data){
  for(const k of Object.keys(studyData))if(Array.isArray(data[k]))studyData[k]=data[k];
  reconcileStudyRevisions();
  rebuildWeeklyPlan();
+ replanNov29Complements();
  if(workspaceById[activeView])renderWorkspace(workspaceById[activeView]);
  refreshOverview();
  return true;
