@@ -3896,7 +3896,7 @@ function dailyFreeTimePanel(date,completed,backlog){
  }
  return '<div class="daily-free-cta"><button type="button" class="smallbtn" data-use-free="1" aria-expanded="'+freeTimeSuggestionsOpen+'">▶ Aproveitar tempo livre</button></div>'+
  (freeTimeSuggestionsOpen?panel('Sugestões para aproveitar o tempo disponível',
- 'Saldo estimado: '+clockMinutes(remaining)+' (180 min diários, TEC 15–20 min incluído). Considera o tempo já registrado, atividades do dia ainda não realizadas e pendências anteriores. O tempo real e as revisões futuras podem alterar o saldo. Antecipações exigem confirmação; abrir não marca conclusão.',
+ 'Saldo estimado: '+clockMinutes(remaining)+' (240 min diários, TEC 15–20 min incluído). Considera o tempo já registrado, atividades do dia ainda não realizadas e pendências anteriores. O tempo real e as revisões futuras podem alterar o saldo. Antecipações exigem confirmação; abrir não marca conclusão.',
  items.length?items.map(x=>'<div class="daily-review-item"><div><span>'+escapeHtml(x.text)+'</span><small>Estimativa '+x.estimate+' min · '+escapeHtml(x.after)+'</small></div>'+
  '<button type="button" class="smallbtn" '+(x.advance?'data-advance-topic="'+escapeHtml(x.id)+'" ':'')+
  'data-open-topic="'+escapeHtml(x.id)+'" data-open-stage="'+escapeHtml(x.stage)+'">Abrir</button></div>').join(''):
