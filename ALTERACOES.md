@@ -1,5 +1,9 @@
 # Registro de alterações — Central de Estudos
 
+## 30/11/2026 — Retificação da meta diária de tempo
+
+- Por determinação expressa do estudante, a meta vigente é de **3 horas líquidas diárias (180 minutos), incluindo TEC**. Corrigidos cálculo de saldo, alerta de sobrecarga e textos do cronograma. O fechamento de 30/11 permanece com 184 minutos efetivos: 102,22% da meta, superada em 4 minutos. A referência de quatro horas da entrada anterior fica superada por esta retificação. Mantidos os registros de estudos, metas de aproveitamento TEC e redistribuição da Semana 6. JavaScript validado sintaticamente. Commit `c69a6a79415547aead32845e0a3c64a7aaa7b4f3`.
+
 ## 30/11/2026 — Fechamento definitivo, metas TEC e replanejamento da Semana 6
 
 - Importação idempotente do fechamento definitivo de 30/11: 13 estudos iniciais concluídos (7 aprofundamentos, 5 questões TEC, 1 complementação TEC), 374 questões válidas (296 AS, 37 AI, 15 ES, 26 EI), 333 acertos, 41 erros, 1 anulação (RICD 25 Q07), 184 min (149 ChatGPT, 35 TEC). Aglutinação LP/LING 21–23 preservada como um bloco. Diagnósticos docente/operacional, autoavaliações, reforços, profundidades, mínimos específicos, ressalvas e datas efetivas registrados; LP/LING/TEC 22 regularizado, LP/LING/TEC 23 permanece pendente. Conflitos locais preservados para auditoria, sem duplicação.
