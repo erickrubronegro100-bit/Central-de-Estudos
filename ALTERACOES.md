@@ -1,5 +1,12 @@
 # Registro de alterações — Central de Estudos
 
+## 01/12/2026 — RFIA: D+1 e D+7 obrigatórias
+
+- Regra específica para os 54 tópicos RFIA: D+1 e D+7 obrigatórias desde a conclusão do estudo inicial, independentemente de prioridade, aproveitamento (inclusive 100%) ou ausência de métricas. Ciclo encerra somente com ambas realizadas. D+30 continua facultativa, elegível após as duas revisões somente se D+7 abaixo da meta por prioridade (P1 90%, P2 85%, P3/P4 80%).
+- Reconciliadas revisões antigas: dispensas automáticas podem ser reativadas, etapas faltantes são programadas sem duplicar etapas concluídas; registros expressos de não realização ou dispensa manual preservados, com nova obrigação vinculada ao histórico quando necessária. Pendências anteriores entram na redistribuição já existente. Datas-base do estudo inicial e sábado livre preservados. Botão de pular revisão obrigatório RFIA desabilitado no cronograma, pendências e histórico, com proteção no evento; conclusão de revisão prioriza obrigação ativa.
+- Atualizados seis comandos específicos RFIA, comando transversal pertinente, contexto personalizado, diagnóstico, cronograma e projeção de tempo livre. Mantidas meta diária de 180 minutos e regras TEC e das demais disciplinas.
+- Validação sintática e 5.670 cenários simulados envolvendo os 54 tópicos, notas e ausência de evidências, idempotência, restauração de dispensa automática e preservação de não realização histórica; regressão da meta TI verificada. Publicação Netlify e execução com dados locais reais não verificadas. Commit `e62a0e2c26fb95de096983e38b7b0e2e488eb309`.
+
 ## 30/11/2026 — Retificação da meta diária de tempo
 
 - Por determinação expressa do estudante, a meta vigente é de **3 horas líquidas diárias (180 minutos), incluindo TEC**. Corrigidos cálculo de saldo, alerta de sobrecarga e textos do cronograma. O fechamento de 30/11 permanece com 184 minutos efetivos: 102,22% da meta, superada em 4 minutos. A referência de quatro horas da entrada anterior fica superada por esta retificação. Mantidos os registros de estudos, metas de aproveitamento TEC e redistribuição da Semana 6. JavaScript validado sintaticamente. Commit `c69a6a79415547aead32845e0a3c64a7aaa7b4f3`.
