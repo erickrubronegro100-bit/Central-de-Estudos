@@ -1,5 +1,11 @@
 # Registro de alterações — Central de Estudos
 
+## 02/12/2026 — Fechamento de 01/12 e redistribuição de RFIA
+
+- Fechamento de 01/12: 19 atividades concluídas (12 iniciais, 4 D+1, 3 D+7), 407 questões válidas (336 AS, 32 AI, 17 ES, 22 EI), 368 acertos, 39 erros, 187 min (103,89% da meta de 180 min). Importação idempotente, avaliações originais, focos, tempos e mínimos específicos preservados; LP/LING/TEC 23 regularizado. DA 44, TI 13 e LP/LING/TEC 18: D+7 não realizada por ausência de questões no TEC, sem contabilizar tempo, contato ou questões, sem inferir encerramento integral do ciclo. Metas TEC vigentes determinam D+1 de LP/LING/TEC 23 em 02/12 e D+7 adicional de LP/LING/TEC 22 em 07/12.
+- Semana 6: 30/11 e 01/12 encerrados, saldo de 02 a 04/12; nenhum estudo inicial pendente de RFIA, apenas revisões. Vagas preenchidas por aprofundamentos de outras disciplinas em ordem pedagógica, conservando as metas semanais totais e distribuindo o saldo diário equitativamente. RFIA inicial pendente repartida uniformemente entre os dias de estudo das Semanas 7–11, de 06/12 a 08/01, respeitando sequência interna e sábado livre. Antecipações de RFIA excluídas das sugestões de tempo livre nesta semana. Mantidas D+1 e D+7 obrigatórias, meta de três horas e demais regras adaptativas.
+- Validação: compilação JavaScript, importação repetida sem duplicações, 19 tentativas, 12 iniciais, 7 revisões e 3 impedimentos reconciliados; 20 cenários simulados com alocação sem omissões ou duplicações e diferença máxima de um tópico RFIA por dia entre as semanas futuras. Quantidades nominais dependem dos registros sincronizados; publicação Netlify e execução com dados locais reais não verificadas. Commit `7c0789278a6eefca290678a4b576e8f6a9599fee`.
+
 ## 01/12/2026 — RFIA: D+1 e D+7 obrigatórias
 
 - Regra específica para os 54 tópicos RFIA: D+1 e D+7 obrigatórias desde a conclusão do estudo inicial, independentemente de prioridade, aproveitamento (inclusive 100%) ou ausência de métricas. Ciclo encerra somente com ambas realizadas. D+30 continua facultativa, elegível após as duas revisões somente se D+7 abaixo da meta por prioridade (P1 90%, P2 85%, P3/P4 80%).
