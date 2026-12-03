@@ -1,5 +1,11 @@
 # Registro de alterações — Central de Estudos
 
+## 02/12/2026 — Equilíbrio semanal e domingos de descanso
+
+- Semana 6: meta de 6 aprofundamentos + 5 tópicos de Questões TEC em cada dia 03 e 04/12, descontadas conclusões efetivas nessas datas; nenhuma iniciação RFIA. Preservado fechamento de 02/12 (sem aprofundamentos iniciais). Revisões e complementações não integram as cotas A/Q.
+- Semanas 7–11: saldo não residual equilibrado primeiro por semana e fluxo, contando conclusões reais, depois por dia disponível. RFIA distribuída por semana e dia, pares de CP e ordem interna preservados. Domingos 06, 13 e 20/12 sem estudos iniciais, revisões ou complementações programadas; domingo 27/12 mantém atividades. Sábados livres; revisões pendentes transferidas para o próximo dia permitido, com data-base original preservada, sem baixa fictícia. Complementações continuam condicionadas à liberação pedagógica e respeitam os dias de descanso. Semana 12 mantém residuais pendentes e botão próprio.
+- Validação: compilação JavaScript e seis cenários sintéticos com 541 unidades A/Q ativas, sem omissões ou duplicações, 6 A + 5 Q nos dias 03 e 04/12, nenhum novo RFIA na Semana 6, nenhum estudo inicial nos três domingos de descanso, domingo 27/12 ativo e 31 residuais quando todos pendentes. Diferença de até dois tópicos entre as metas totais das semanas 7–11 nesses cenários, considerando pares de CP. Totais efetivos dependem dos registros locais. Publicação Netlify e execução integral em navegador não verificadas. Commit `914c8325f38221c23f3d42778edafcf5db26c4b1`.
+
 ## 02/12/2026 — Fechamento diário e Semana 12 (tópicos residuais)
 
 - Importação idempotente de 02/12: 16 atividades, 6 iniciais (5 questões e 1 complementação TEC), 10 revisões (5 D+1 e 5 D+7), 287 questões válidas (231 AS, 27 AI, 3 ES, 26 EI), 258 acertos, 29 erros, 109 min (60,56% da meta de 180 min), 15 contatos TEC e 1 ChatGPT. Regularizadas DA 56 e LP/LING/TEC 19 com data original de 28/11. Preservados diagnósticos, intensidade, notas e mínimo de 12 questões específicas do CP 8. Conflitos preexistentes preservados. Metas TEC cadastradas: TI 80%, demais 90%; TI 18 D+7 em 09/12; LP/LING/TEC 19 D+7 adicional em 04/12. Demais marcos calculados pelo motor adaptativo, D+30 facultativa.
