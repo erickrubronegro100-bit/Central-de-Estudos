@@ -907,22 +907,22 @@ function shiftReviewDate(date,days){
 }
 // Sábado livre: revisões futuras previstas para sábado passam ao domingo.
 // A data original fica preservada para auditoria do ciclo D+1/D+7/D+30.
+function decemberRestDay(day){return ['2026-12-06','2026-12-13','2026-12-20'].includes(day);}
 function nextPermittedReviewDate(day){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(day||''))return day;
  const date=new Date(day+'T12:00:00Z');
- if(date.getUTCDay()!==6)return day;
- date.setUTCDate(date.getUTCDate()+1);
+ while(date.getUTCDay()===6||decemberRestDay(date.toISOString().slice(0,10)))date.setUTCDate(date.getUTCDate()+1);
  return date.toISOString().slice(0,10);
 }
 function reschedulePendingSaturdayReviews(){
  let changed=false;
  for(const r of studyData.reviews){
-  if(r.status==='Realizada'||!r.plannedDate||r.plannedDate<'2026-11-04')continue;
+  if(r.resetForRedo||r.doneDate||r.status==='Realizada'||r.status==='Não realizada'||reviewIsSkipped(r)||r.closedNoFurtherTecReviews||!r.plannedDate||r.plannedDate<'2026-11-04')continue;
   const planned=nextPermittedReviewDate(r.plannedDate);
   if(planned===r.plannedDate)continue;
   if(!r.originalPlannedDate)r.originalPlannedDate=r.plannedDate;
   r.plannedDate=planned;
-  r.rescheduledReason='Sábado sem estudos: revisão transferida para domingo.';
+  r.rescheduledReason='Dia de descanso: revisão transferida ao próximo dia de estudo.';
   changed=true;
  }
  if(changed)writeData();
@@ -1104,7 +1104,7 @@ function ensureScheduledReviews(study){
    ...(stage==='D+30'?{adaptiveOptional:true}:{}),
    ...(fixedRequired?{rfiaMandatory:true,...(allMatches.length?{replacesHistoricalReviewIds:allMatches.map(r=>r.id)}:{})}:{}),
    ...(originalReviewDate!==plannedDate?{originalPlannedDate:originalReviewDate,
-    rescheduledReason:'Sábado sem estudos: revisão transferida para domingo.'}:{})
+    rescheduledReason:'Dia de descanso: revisão transferida ao próximo dia de estudo.'}:{})
   });
   modified=true;
  }
@@ -1161,6 +1161,7 @@ function reconcileStudyRevisions(){
  for(const study of studyData.studies)if(ensureScheduledReviews(study))changed=true;
  if(replanNov29RequiredReviews())changed=true;
  if(changed)writeData();
+ reschedulePendingSaturdayReviews();
 }
 
 
@@ -2211,18 +2212,15 @@ function redistributeNov25Plan(weeks,last,getCompletion) {
 
 function reallocateDec02Weeks(weeks,last){
  const startIndex=Math.max(5,Math.min(last+1,11)),prior=weeks.slice(0,startIndex);
- const priorIds=new Set(prior.flatMap(w=>w.units.map(u=>u.id)));
  const priorAssignment=new Map(weeks.flatMap(w=>w.units.map(u=>[u.id,w.index])));
- // Recupera residuais ainda não concluídos mesmo se uma meta histórica os contiver.
- for(const w of prior){w.units=w.units.filter(u=>u.legislativePhase!=='Residual'||completionOf(u));w.quotaA=w.units.filter(u=>u.flow==='A').length;w.quotaQ=w.units.filter(u=>u.flow==='Q').length;}
+ // Preservar conclusões históricas; nenhum tópico ainda pendente fica preso em semana encerrada.
+ for(const w of prior){w.units=w.units.filter(u=>completionOf(u));w.quotaA=w.units.filter(u=>u.flow==='A').length;w.quotaQ=w.units.filter(u=>u.flow==='Q').length;}
  const retained=new Set(prior.flatMap(w=>w.units.map(u=>u.id)));
  const pool=planUnits.filter(u=>['A','Q'].includes(u.flow)&&!retained.has(u.id)),order=(a,b)=>a.order-b.order;
  const residual=u=>u.flow==='A'&&u.legislativePhase==='Residual';
  const active=weeks.slice(startIndex);
  const final={index:11,number:12,start:'2027-01-10',end:'2027-01-15',units:[],quotaA:0,quotaQ:0,idealA:0,idealQ:0,dec02ByDate:{}};
  weeks.push(final);
- const slots=active.flatMap(w=>plannedQuotaDates(w).map(date=>({w,date,units:[]})));
- const finalSlots=plannedStudyDates(final.start,final.end).map(date=>({w:final,date,units:[]}));
  for(const w of active){w.units=[];w.dec02ByDate={};}
  const pending=[];
  for(const u of pool){
@@ -2232,28 +2230,83 @@ function reallocateDec02Weeks(weeks,last){
   w.units.push(u);(w.dec02ByDate[date]||(w.dec02ByDate[date]=[])).push(u);
  }
  const res=pending.filter(residual).sort(order),remaining=pending.filter(u=>!residual(u)).sort(order);
- const a=remaining.filter(u=>u.flow==='A'),q=remaining.filter(u=>u.flow==='Q');
- const rfia=a.filter(u=>u.subject==='RFIA'),other=a.filter(u=>u.subject!=='RFIA');
- const allowed=slots.filter(s=>s.date>='2026-12-06');
- const spread=(units,targets)=>{let n=0;const quotas=evenSpread(units.length,targets.length);targets.forEach((s,i)=>{s.units.push(...units.slice(n,n+quotas[i]));n+=quotas[i];});};
- if(slots.length){
-  if(rfia.length&&!allowed.length)throw Error('RFIA: nenhum dia futuro permitido.');
-  if(allowed.length)spread(rfia,allowed);
-  const loads=slots.map(s=>s.units.length),ac=slots.map(()=>0),qc=slots.map(()=>0);
-  for(let i=0;i<other.length;i++){const j=loads.indexOf(Math.min(...loads));ac[j]++;loads[j]++;}
-  for(let i=0;i<q.length;i++){const j=loads.indexOf(Math.min(...loads));qc[j]++;loads[j]++;}
-  const pairs={'A-184':'A-CP-NEW-020','A-273':'A-CP-NEW-030','A-302':'A-CP-NEW-034','A-312':'A-CP-NEW-036'};
-  const map=new Map(other.map(u=>[u.id,u])),used=new Set(),groups=[];
-  for(const u of other){if(used.has(u.id))continue;const p=map.get(pairs[u.id]),g=p&&!used.has(p.id)?[u,p]:[u];g.forEach(x=>used.add(x.id));groups.push(g);}
-  let gi=0,an=0,qn=0;
-  slots.forEach((s,i)=>{const target=ac.slice(0,i+1).reduce((n,x)=>n+x,0);while(gi<groups.length&&(i===slots.length-1||an+groups[gi].length<=target)){const g=groups[gi++];s.units.push(...g);an+=g.length;}s.units.push(...q.slice(qn,qn+qc[i]));qn+=qc[i];});
-  if(an!==other.length||qn!==q.length)throw Error('Semana 6–11: saldo não distribuído.');
- }else{for(const u of remaining){const w=weeks[priorAssignment.get(u.id)]||weeks[10];if(!w.units.some(x=>x.id===u.id)){w.units.push(u);w.quotaA=w.units.filter(x=>x.flow==='A').length;w.quotaQ=w.units.filter(x=>x.flow==='Q').length;}}}
- spread(res,finalSlots);
- for(const s of [...slots,...finalSlots]){s.w.units.push(...s.units);(s.w.dec02ByDate[s.date]||(s.w.dec02ByDate[s.date]=[])).push(...s.units);}
+ const rfia=remaining.filter(u=>u.flow==='A'&&u.subject==='RFIA').sort(order);
+ const other=remaining.filter(u=>u.flow==='A'&&u.subject!=='RFIA').sort(order);
+ const q=remaining.filter(u=>u.flow==='Q').sort(order);
+ const pairs={'A-184':'A-CP-NEW-020','A-273':'A-CP-NEW-030','A-302':'A-CP-NEW-034','A-312':'A-CP-NEW-036'};
+ function groupsOf(units){
+  const map=new Map(units.map(u=>[u.id,u])),used=new Set(),groups=[];
+  for(const u of units){if(used.has(u.id))continue;const p=map.get(pairs[u.id]),g=p&&!used.has(p.id)?[u,p]:[u];g.forEach(x=>used.add(x.id));groups.push(g);}
+  return groups;
+ }
+ function assignGroups(groups,targets){
+  const result=targets.map(()=>[]);let gi=0,taken=0;
+  targets.forEach((n,i)=>{const target=targets.slice(0,i+1).reduce((a,b)=>a+b,0);
+   while(gi<groups.length&&(i===targets.length-1||taken+groups[gi].length<=target||target-taken>=(groups[gi].length+1)/2)){
+    const g=groups[gi++];result[i].push(...g);taken+=g.length;
+   }
+  });return result;
+ }
+ function balancedCounts(n,baseline,secondary=baseline){
+  const added=baseline.map(()=>0);
+  if(!baseline.length)return added;
+  for(let i=0;i<n;i++){let best=0;for(let j=1;j<baseline.length;j++){
+   const x=baseline[j]+added[j],y=baseline[best]+added[best];
+   if(x<y||(x===y&&secondary[j]+added[j]<secondary[best]+added[best]))best=j;
+  }added[best]++;}
+  return added;
+ }
+ const add=(w,date,units)=>{w.units.push(...units);(w.dec02ByDate[date]||(w.dec02ByDate[date]=[])).push(...units);};
+ // Só a Semana 6 usa a meta diária aprovada: 6 A + 5 Q nos dias 03 e 04.
+ // Conclusões nessas datas descontam a meta, sem repetir estudos nem antecipar RFIA.
+ const week6=active.find(w=>w.index===5);
+ if(week6){
+  for(const day of plannedQuotaDates(week6)){
+   const done=week6.dec02ByDate[day]||[];
+   const aNeed=Math.max(0,6-done.filter(u=>u.flow==='A').length);
+   const qNeed=Math.max(0,5-done.filter(u=>u.flow==='Q').length);
+   const take=[];while(other.length&&take.length<aNeed){const u=other[0],partner=pairs[u.id]&&other.find(x=>x.id===pairs[u.id]);
+    if(partner&&take.length+2>aNeed)break;
+    take.push(other.shift());if(partner){other.splice(other.indexOf(partner),1);take.push(partner);}
+   }
+   add(week6,day,[...take,...q.splice(0,qNeed)]);
+  }
+ }
+ // Semanas 7–11: equilibrar primeiro as metas semanais, independentemente de
+ // cinco ou seis dias úteis; só então repartir as metas de cada semana pelos dias.
+ const future=active.filter(w=>w.index>=6&&w.index<=10);
+ if(future.length){
+  const doneR=future.map(w=>w.units.filter(u=>u.flow==='A'&&u.subject==='RFIA').length);
+  const doneA=future.map(w=>w.units.filter(u=>u.flow==='A').length);
+  const doneQ=future.map(w=>w.units.filter(u=>u.flow==='Q').length);
+  const rTargets=balancedCounts(rfia.length,doneR,doneA);
+  const aTargets=balancedCounts(other.length,doneA.map((n,i)=>n+rTargets[i]));
+  const otherWeekly=assignGroups(groupsOf(other),aTargets);
+  const qTargets=balancedCounts(q.length,doneQ,doneA.map((n,i)=>n+rTargets[i]+otherWeekly[i].length+doneQ[i]));
+  let ri=0,qi=0;
+  future.forEach((w,i)=>{
+   const rs=rfia.slice(ri,ri+rTargets[i]),os=otherWeekly[i],qs=q.slice(qi,qi+qTargets[i]);ri+=rs.length;qi+=qs.length;
+   const days=plannedQuotaDates(w),byDay=days.map(d=>w.dec02ByDate[d]||[]);
+   if(!days.length)throw Error('Semana sem dias disponíveis: '+w.number);
+   const rCounts=balancedCounts(rs.length,byDay.map(a=>a.filter(u=>u.subject==='RFIA'&&u.flow==='A').length),byDay.map(a=>a.length));
+   const aCounts=balancedCounts(os.length,byDay.map((a,j)=>a.filter(u=>u.flow==='A').length+rCounts[j]),byDay.map((a,j)=>a.length+rCounts[j]));
+   const otherDaily=assignGroups(groupsOf(os),aCounts);
+   const qCounts=balancedCounts(qs.length,byDay.map(a=>a.filter(u=>u.flow==='Q').length),byDay.map((a,j)=>a.length+rCounts[j]+otherDaily[j].length));
+   let rj=0,qj=0;
+   days.forEach((d,j)=>{add(w,d,[...otherDaily[j],...rs.slice(rj,rj+rCounts[j]),...qs.slice(qj,qj+qCounts[j])]);rj+=rCounts[j];qj+=qCounts[j];});
+   if(rj!==rs.length||qj!==qs.length)throw Error('Redistribuição diária incompleta.');
+  });
+  if(ri!==rfia.length||qi!==q.length||otherWeekly.flat().length!==other.length)throw Error('Redistribuição semanal incompleta.');
+ }else{
+  // Após a Semana 11, manter não residuais remanescentes identificados na
+  // semana de origem, sem convertê-los em tópicos residuais ou dar baixa.
+  for(const u of [...rfia,...other,...q]){const w=weeks[Math.min(10,priorAssignment.get(u.id)??10)];w.units.push(u);w.quotaA=w.units.filter(x=>x.flow==='A').length;w.quotaQ=w.units.filter(x=>x.flow==='Q').length;}
+ }
+ const finalDays=plannedQuotaDates(final),finalTargets=balancedCounts(res.length,finalDays.map(d=>(final.dec02ByDate[d]||[]).length));
+ let cursor=0;finalDays.forEach((d,i)=>{add(final,d,res.slice(cursor,cursor+finalTargets[i]));cursor+=finalTargets[i];});
  for(const w of [...active,final]){w.quotaA=w.units.filter(u=>u.flow==='A').length;w.quotaQ=w.units.filter(u=>u.flow==='Q').length;}
  const allocated=weeks.flatMap(w=>w.units.map(u=>u.id)),expected=planUnits.filter(u=>['A','Q'].includes(u.flow));
- if(allocated.length!==expected.length||new Set(allocated).size!==allocated.length||expected.some(u=>!allocated.includes(u.id)))throw Error('Redistribuição 02/12: duplicidade ou omissão.');
+ if(allocated.length!==expected.length||new Set(allocated).size!==allocated.length||expected.some(u=>!allocated.includes(u.id)))throw Error('Redistribuição: duplicidade ou omissão.');
 }
 
 function rebuildWeeklyPlan(){
@@ -2346,8 +2399,7 @@ function rebuildWeeklyPlan(){
   }
  }
  if(todayISO()>='2026-11-25'){
-  redistributeNov25Plan(studyWeeks,last,completionOf);
-   if(todayISO()>='2026-12-02')reallocateDec02Weeks(studyWeeks,last);
+  if(todayISO()>='2026-12-02')reallocateDec02Weeks(studyWeeks,last);else redistributeNov25Plan(studyWeeks,last,completionOf);
   // A sequência integrada usa a mesma ordem A das semanas; C continua
   // junto a seus gatilhos; os 31 antigos residuais agora são obrigatórios.
   nov25IntegratedRank.clear();
@@ -2373,9 +2425,9 @@ function plannedQuotaDates(week){
  // Semana 5: metas semanais integrais redistribuídas de terça 24 a sexta 27/11.
  // Semana 6: 29/11 sem estudo, 30/11, 01/12 e 02/12 encerrados; saldo entre 02 e 04/12, RFIA somente revisões.
  // Sábado livre e demais semanas inalterados.
- return plannedStudyDates(week.start,week.end).filter(d=>
+ return plannedStudyDates(week.start,week.end).filter(d=>!decemberRestDay(d)&&(
   week.start==='2026-11-29'?d>='2026-12-03':
-  week.index===4&&week.start==='2026-11-23'?d>='2026-11-24'&&d<='2026-11-27':d!=='2026-11-22');
+  week.index===4&&week.start==='2026-11-23'?d>='2026-11-24'&&d<='2026-11-27':d!=='2026-11-22'));
 }
 // A distribuição diária operacional é definida na rotina unificada abaixo.
 
@@ -2778,7 +2830,7 @@ g('workspacePage').addEventListener('click',e=>{
  if(btn.dataset.filter){viewFilters[activeView]=btn.dataset.filter;planPages[activeView]=0;renderWorkspace(workspaceById[activeView]);return}
  if(btn.dataset.advanceTopic){
   const u=planById.get(btn.dataset.advanceTopic);
-  if(u?.subject==='RFIA'&&todayISO()>='2026-11-29'&&todayISO()<'2026-12-06'){toast('RFIA nesta semana: somente revisões. Novos tópicos a partir de 06/12.');return;}
+  if(u?.subject==='RFIA'&&todayISO()>='2026-11-29'&&todayISO()<'2026-12-06'){toast('RFIA nesta semana: somente revisões. Novos tópicos a partir de 07/12.');return;}
   if(!u||!confirm('Antecipar '+u.code+' — '+u.title+'? A abertura não registra conclusão; somente sua confirmação após realizar o estudo atualizará o cronograma.'))return;
  }
  if(btn.dataset.openTopic){openTopicBlock(btn.dataset.openTopic,btn.dataset.openStage||'Estudo inicial');return}
@@ -3108,7 +3160,7 @@ function nextValidStudyDate(day){
  for(let i=0;i<8;i++){
   t=shiftAgendaDate(t,1);
   const dow=new Date(t+"T12:00:00Z").getUTCDay();
-  if(dow!==6)return t; // Domingo a sexta; sábado livre.
+  if(dow!==6&&!decemberRestDay(t))return t;
  }
  return null;
 }
@@ -3130,6 +3182,7 @@ function complementGate(u){
   ?'2026-11-08':originalSchedule;
  // Adiamentos expressos de 27/11: primeira data disponível na próxima semana.
  if(ready&&!finished&&['C-LP-LING-022','C-LP-LING-023'].includes(u.id)&&(!scheduled||scheduled<'2026-11-29'))scheduled='2026-11-29';
+ if(ready&&!finished&&scheduled)scheduled=nextPermittedReviewDate(scheduled);
  const notPerformed=existing.find(x=>x.status==='Não realizada'&&x.wasNotPerformed);
   const status=finished?"Concluído":progress?"Em andamento":notPerformed?"Não realizada":ready?"Liberado":"Bloqueado";
  return {status,ready,releasedAt,scheduled,requirements,record:finished||progress||notPerformed||null};
@@ -3714,7 +3767,7 @@ function weeklySelectedDetails(data,w){
  const residual=w.index===11?rows.filter(u=>u.flow==='A'&&u.legislativePhase==='Residual'):[],shownA=rows.filter(u=>u.flow==='A'&&!residual.includes(u)),shownQ=rows.filter(u=>u.flow==='Q'),shownC=rows.filter(u=>u.flow==='C');
  const empty='<p class="weekly-empty">Nenhum tópico nesta categoria.</p>';
  return '<section class="weekly-selected"><h2>Semana '+w.number+' · '+weekRange(w)+'</h2>'+
- '<p class="weekly-note">Meta da semana: '+w.quotaA+' aprofundamentos, '+w.quotaQ+' tópicos de Questões e '+w.quotaC+' complementações TEC liberadas. Semana 5 encerrada com execução preservada. Tópicos residuais pendentes concentrados na Semana 12 (10–15/01). Semana 6: 29/11 sem estudo; 30/11, 01/12 e 02/12 encerrados; saldo A/Q de 03 a 04/12, RFIA somente revisões. Semanas 7 a 11 seguem de domingo a sexta. Sábados livres. As metas futuras podem ser ajustadas ao encerramento de cada semana; complementações seguem liberação própria.</p>'+
+ '<p class="weekly-note">Meta da semana: '+w.quotaA+' aprofundamentos, '+w.quotaQ+' tópicos de Questões e '+w.quotaC+' complementações TEC liberadas. Semana 5 encerrada com execução preservada. Tópicos residuais pendentes concentrados na Semana 12 (10–15/01). Semana 6: 29/11 sem estudo; 30/11, 01/12 e 02/12 encerrados; saldo de 6 A + 5 Q por dia em 03 e 04/12, RFIA somente revisões. Semanas 7 a 11 com metas semanais equilibradas; 06, 13 e 20/12 livres; 27/12 mantém estudos. Sábados livres. As metas futuras podem ser ajustadas ao encerramento de cada semana; complementações seguem liberação própria.</p>'+
  '<div class="weekly-kpi">'+
  metricCard('Aprofundamento realizado',w.doneA)+
  metricCard('Questões realizadas',w.doneQ)+
@@ -3751,9 +3804,9 @@ function renderWeeklyWorkspace(){
  }).join('');
  const history=weeklyHistoricalComparison(d),historicalDone=history.done,historicalIdeal=history.ideal;
  return weeklySnapshot()+
- '<p class="weekly-pause">Domingo 22/11 e segunda 23/11 aparecem na Semana 5 com 0 A + 0 Q, reservados para atividades atrasadas. Semana 5 encerrada em 27/11: preserva a execução efetiva. Os tópicos residuais pendentes integram a meta obrigatória da Semana 12 (10–15/01). Saldo não residual A/Q redistribuído entre as Semanas 6–11; as metas TEC continuam independentes; 29/11 sem estudo; 30/11, 01/12 e 02/12 encerrados; saldo da Semana 6 redistribuído de 03 a 04/12; RFIA somente revisões. Semanas 7 a 11 de domingo a sexta. Sábados livres. De 10 a 15/01, tópicos residuais obrigatórios. A distribuição futura é provisória e poderá ser recalculada após cada encerramento semanal, mantendo o histórico e a sequência pedagógica. As complementações TEC possuem liberação própria. Clique no número de uma semana para consultar seus tópicos e use o Cronograma de estudos do dia para selecionar qualquer data das semanas restantes.</p>'+
+ '<p class="weekly-pause">Domingo 22/11 e segunda 23/11 aparecem na Semana 5 com 0 A + 0 Q, reservados para atividades atrasadas. Semana 5 encerrada em 27/11: preserva a execução efetiva. Os tópicos residuais pendentes integram a meta obrigatória da Semana 12 (10–15/01). Saldo não residual A/Q redistribuído entre as Semanas 6–11; as metas TEC continuam independentes; 29/11 sem estudo; 30/11, 01/12 e 02/12 encerrados; saldo da Semana 6 de 6 A + 5 Q por dia em 03 e 04/12; RFIA somente revisões. Semanas 7 a 11 com metas equilibradas; domingos 06, 13 e 20/12 livres; 27/12 com estudos. Sábados livres. De 10 a 15/01, tópicos residuais obrigatórios. A distribuição futura é provisória e poderá ser recalculada após cada encerramento semanal, mantendo o histórico e a sequência pedagógica. As complementações TEC possuem liberação própria. Clique no número de uma semana para consultar seus tópicos e use o Cronograma de estudos do dia para selecionar qualquer data das semanas restantes.</p>'+
  '<div class="weekly-kpi">'+metricCard('Ideal histórico A/Q/C — Até semana atual (Semana '+history.weekNumber+')',historicalIdeal)+metricCard('Realizado histórico A/Q/C — Até semana atual (Semana '+history.weekNumber+')',historicalDone)+metricCard('Diferença histórica A/Q/C',(historicalDone-historicalIdeal>0?'+':'')+(historicalDone-historicalIdeal))+metricCard('Total de Aprofundamento',A.length)+metricCard('Total de Questões',Q.length)+metricCard('Complementação cadastrada',C.length)+'</div>'+
- panel('Metas semanais — Previsto × Realizado','Metas futuras: Semana 5 encerrada; residuais pendentes na meta da Semana 12; saldo A e Q distribuído equitativamente; Semana 6: 29/11 sem metas, 30/11, 01/12 e 02/12 encerrados, saldo de 03 a 04/12; RFIA somente revisões; Semanas 7–11 de domingo a sexta; sábados livres. De 10 a 15/01, meta de tópicos residuais. O saldo compara o ideal histórico ao realizado.','<div class="platform-scroll"><table class="platform-table weekly-table"><thead><tr><th>Semana</th><th>Período</th><th>Meta A</th><th>Feito A</th><th>Meta Q</th><th>Feito Q</th><th>Meta C</th><th>Feito C</th><th>Meta Total</th><th>Feito Total</th><th>Pendentes</th><th>Ideal histórico A/Q/C</th><th>Saldo A/Q/C</th><th>Situação</th></tr></thead><tbody>'+rows+'</tbody></table></div>')+
+ panel('Metas semanais — Previsto × Realizado','Metas futuras: Semana 5 encerrada; residuais pendentes na meta da Semana 12; saldo A e Q distribuído equitativamente; Semana 6: 29/11 sem metas, 30/11, 01/12 e 02/12 encerrados, saldo de 6 A + 5 Q por dia em 03 e 04/12; RFIA somente revisões; Semanas 7–11 equilibradas; 06, 13 e 20/12 livres; 27/12 com estudos; sábados livres. De 10 a 15/01, meta de tópicos residuais. O saldo compara o ideal histórico ao realizado.','<div class="platform-scroll"><table class="platform-table weekly-table"><thead><tr><th>Semana</th><th>Período</th><th>Meta A</th><th>Feito A</th><th>Meta Q</th><th>Feito Q</th><th>Meta C</th><th>Feito C</th><th>Meta Total</th><th>Feito Total</th><th>Pendentes</th><th>Ideal histórico A/Q/C</th><th>Saldo A/Q/C</th><th>Situação</th></tr></thead><tbody>'+rows+'</tbody></table></div>')+
  (selected?weeklySelectedDetails(d,selected):'<p class="weekly-note">Todas as semanas planejadas foram encerradas.</p>');
 }
 // Quadro por matéria: unidade cadastrada conta uma vez por ID; complemento TEC
@@ -3904,6 +3957,7 @@ function pendingActivitiesPanel(backlog){
    (studyRows+tecRows)||'<div class="emptytable">Nenhum estudo anterior pendente.</div>');
 }
 function estimateDayAvailability(date,completed,backlog){
+ if(decemberRestDay(date))return {remaining:0,compulsory:0,overload:0};
  const now=todayISO(),planned=dailyStudyAssignments(date).units;
  const pendingA=planned.filter(u=>u.flow==='A'&&!completed.has(u.id));
  const pendingQ=planned.filter(u=>u.flow==='Q'&&!completed.has(u.id));
@@ -3937,6 +3991,7 @@ function estimateDayAvailability(date,completed,backlog){
   planA,previousA,reviewMinutes,overdueTEC:earlierTec};
 }
 function dailyFreeTimePanel(date,completed,backlog){
+ if(decemberRestDay(date))return '';
  const week=studyWeeks.find(w=>dateBetween(date,w.start,w.end));
  const planned=dailyStudyAssignments(date).units,todayIds=new Set(planned.map(u=>u.id));
  const {remaining}=estimateDayAvailability(date,completed,backlog);
@@ -4072,8 +4127,9 @@ function renderDailyStudyWorkspace(){
   const label=weekDayNames[new Date(d+'T12:00:00Z').getUTCDay()];
   const u=dailyStudyAssignments(d).units;
   return '<button type="button" data-daily-date="'+d+'" aria-pressed="'+(d===date)+'">'+label+' · '+dateBR(d)+'<small>'+
-   u.filter(x=>x.flow==='A').length+' A + '+u.filter(x=>x.flow==='Q').length+' Q</small></button>';
+   (decemberRestDay(d)?'Descanso':u.filter(x=>x.flow==='A').length+' A + '+u.filter(x=>x.flow==='Q').length+' Q')+'</small></button>';
  }).join('');
+ if(decemberRestDay(date)&&!studyData.attempts.some(a=>!a.resetForRedo&&a.date===date)&&!studyData.studies.some(s=>!s.resetForRedo&&s.status==='Concluído'&&s.date===date)&&!studyData.reviews.some(r=>!r.resetForRedo&&r.status==='Realizada'&&r.doneDate===date))return weekChoices+'<div class="daily-controls"><label for="dailyDate">Data · Semana '+planWeek.number+'</label><button type="button" data-daily-step="-1">‹ Anterior</button><input type="date" id="dailyDate" min="'+availableWeeks[0].start+'" max="'+availableWeeks.at(-1).end+'" value="'+date+'"><button type="button" data-daily-step="1">Próximo ›</button></div><div class="daily-weekstrip">'+days+'</div><p class="daily-note"><strong>Domingo livre — '+dateBR(date)+'</strong>. Sem estudos iniciais, complementações ou revisões programadas. As obrigações passam ao próximo dia de estudo, sem alterar as datas-base.</p>';
  const row=item=>{
   const u=item.unit,r=completed.get(u.id);
   const detail=r?'Concluído'+(r.date?' em '+dateBR(r.date):''):'Pendente'+(item.origin?' · Adiado desde '+dateBR(item.origin):'');
@@ -4157,7 +4213,7 @@ function renderDailyStudyWorkspace(){
  const originalHistorical=date<today?dailyStudyAssignments(date).units:[];
  const historyPanel=originalHistorical.length?'<details class="history-original"><summary>Programação original desta data · '+originalHistorical.length+' tópico(s)</summary><div class="daily-topic-list">'+originalHistorical.map(u=>{const record=completed.get(u.id);return '<div class="daily-review-item" data-state="'+(record?'done':'pending')+'"><div><strong>'+escapeHtml(u.code)+'</strong><span>'+escapeHtml(u.title)+'</span><small>'+(record?'Concluído em '+dateBR(record.date):'Não concluído na programação original')+'</small></div></div>'}).join('')+'</div></details>':'';
  return (date==='2026-11-23'?renderNov23CloseoutCard():'')+weekChoices+'<div class="daily-controls"><label for="dailyDate">Data · Semana '+planWeek.number+'</label><button type="button" data-daily-step="-1">‹ Anterior</button><input type="date" id="dailyDate" min="'+availableWeeks[0].start+'" max="'+availableWeeks.at(-1).end+'" value="'+date+'"><button type="button" data-daily-step="1">Próximo ›</button><button type="button" data-daily-date="'+studyDays[0]+'">Início da semana</button></div>'+
- '<div class="daily-weekstrip">'+days+'</div><p class="daily-note">Cronograma detalhado das '+availableWeeks.length+' semanas restantes (Semanas '+availableWeeks[0].number+' a '+availableWeeks.at(-1).number+'). Na Semana '+planWeek.number+', a meta de '+weeklyGoal+' tópicos ('+planWeek.quotaA+' A + '+planWeek.quotaQ+' Q) é distribuída entre domingo e sexta nas semanas abertas, exceto a Semana 6: 29/11 sem estudo, 30/11, 01/12 e 02/12 encerrados e saldo de 03 a 04/12; RFIA somente revisões; residuais pendentes na Semana 12. Total diário conferido: '+scheduledWeekCount+'. As metas futuras podem ser recalculadas após o encerramento de cada semana, preservando os registros concluídos e a sequência pedagógica. Complementações TEC seguem liberação própria. RFIA tem D+1 e D+7 obrigatórias; nas demais disciplinas, a revisão principal é adaptativa. D+30 é facultativa. Sábados livres.</p>'+
+ '<div class="daily-weekstrip">'+days+'</div><p class="daily-note">Cronograma detalhado das '+availableWeeks.length+' semanas restantes (Semanas '+availableWeeks[0].number+' a '+availableWeeks.at(-1).number+'). Na Semana '+planWeek.number+', a meta de '+weeklyGoal+' tópicos ('+planWeek.quotaA+' A + '+planWeek.quotaQ+' Q) é equilibrada semanalmente e distribuída nos dias de estudo (06, 13 e 20/12 livres; 27/12 com estudos), exceto a Semana 6: 29/11 sem estudo, 30/11, 01/12 e 02/12 encerrados e saldo de 6 A + 5 Q por dia em 03 e 04/12; RFIA somente revisões; residuais pendentes na Semana 12. Total diário conferido: '+scheduledWeekCount+'. As metas futuras podem ser recalculadas após o encerramento de cada semana, preservando os registros concluídos e a sequência pedagógica. Complementações TEC seguem liberação própria. RFIA tem D+1 e D+7 obrigatórias; nas demais disciplinas, a revisão principal é adaptativa. D+30 é facultativa. Sábados livres.</p>'+
  progressHeader+progress+nextMarkup+historyPanel+pendingActivitiesPanel(backlog)+'<div class="weekly-kpi">'+metricCard('Aprofundamentos do dia',A.length)+metricCard('Tópicos de Questões do dia',Q.length)+metricCard('Complementações do dia',displayedComplements.length)+metricCard('Revisões na agenda',revs.length)+metricCard('Pendências anteriores',carryCount)+metricCard('Tempo líquido',time.known?clockMinutes(time.minutes):'N/I')+metricCard('Meta de tempo','3h00 (TEC incluso)')+metricCard('Tempo programado',clockMinutes(budget.compulsory))+metricCard('Tempo livre estimado',clockMinutes(budget.remaining))+'</div>'+(budget.overload?'<p class="daily-note"><strong>Atenção:</strong> carga estimada superior a 3h líquidas em '+clockMinutes(budget.overload)+'. Ajuste prioridades sem marcar tarefas como realizadas.</p>':'')+
 
  '<div class="section-divider"><strong>1 · Revisões — realizar primeiro</strong></div>'+
