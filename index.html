@@ -1097,7 +1097,7 @@ function ensureScheduledReviews(study){
     ['Programada','Pendente','Facultativa'].includes(r.status)&&!r.closedNoFurtherTecReviews&&!reviewIsSkipped(r));
   const reportNov30=study.date==='2026-11-30'&&study.reportId==='fechamento-2026-11-30';
   const reportDec01=study.date==='2026-12-01'&&study.reportId==='fechamento-2026-12-01';
-  if(plannedDate<todayISO()&&!replacingOutstandingD1&&!openTecCycle&&!reportNov30&&!reportDec01&&!fixedRequired)continue;
+  if(plannedDate<todayISO()&&!replacingOutstandingD1&&!openTecCycle&&!reportNov30&&!reportDec01&&study.reportId!=='fechamento-2026-12-02'&&!fixedRequired)continue;
   studyData.reviews.push({
    id:freshId(),studyId:study.id,planId:study.planId,subject:study.subject,topic:study.topic,
    stage,status:'Programada',plannedDate,doneDate:'',autoScheduled:true,
@@ -6188,6 +6188,42 @@ function importDec01Report(){
  if(changed)writeData();
  if(conflicts.length)console.warn('Fechamento 01/12: conflitos preservados para auditoria',conflicts);
 }
+function importDec02Report(){
+ const day='2026-12-02',origin='fechamento-2026-12-02',rows=[["Q-106","Estudo inicial","TEC",2,3,1,0,1,"Parcial","Pontual","Normal","Parcial","1 EI e 1 AI; meta TI 80%, D+7 09/12."],["Q-107","Estudo inicial","TEC",12,52,2,0,0,"Seguro","Pontual","Normal","Seguro","54/54; 2 AI; D+7 09/12."],["Q-108","Estudo inicial","TEC",15,44,6,1,2,"Parcial","Pontual prioritário","Normal","Seguro","1 ES, 2 EI, 6 AI; D+7 09/12."],["Q-109","Estudo inicial","TEC",2,4,1,0,0,"Parcial","Pontual","Normal","Seguro","1 AI; D+7 09/12."],["Q-110","Estudo inicial","TEC",3,8,2,0,0,"Parcial","Pontual","Normal","Seguro","2 AI; D+7 09/12."],["Q-095","D+1","TEC",2,3,0,0,1,"Parcial","Pontual","Normal","Seguro","D+1 original 28/11 regularizada em 02/12; 1 EI, fragilidade persistente; D+7 04/12."],["Q-104","D+1","TEC",1,2,0,0,0,"Parcial","Pontual","Normal","Seguro","Erro histórico por desatenção; ciclo encerrado."],["C-LP-LING-019","D+1","TEC",10,17,3,0,4,"Parcial","Pontual prioritário","Aprofundada","Parcial","D+1 original 28/11 regularizada em 02/12; 4 EI e 3 AI; meta TEC 90%, D+7 04/12."],["C-LP-LING-023","D+1","TEC",32,42,8,0,13,"Parcial","Pontual prioritário","Aprofundada","Parcial","13 EI, 8 AI; regressão de 82,93% para 79,37%; D+7 08/12."],["Q-079","D+7","TEC",1,1,0,0,0,"Parcial","Dispensável","Normal","Seguro","Sem erros ou inseguranças; ciclo encerrado."],["Q-081","D+7","TEC",1,3,0,0,0,"Parcial","Dispensável","Normal","Seguro","Estabilidade favorável; ciclo encerrado."],["Q-083","D+7","TEC",1,1,0,0,0,"Parcial","Dispensável","Normal","Seguro","Estabilidade favorável; ciclo encerrado."],["Q-080","D+7","TEC",1,4,0,0,0,"Parcial","Dispensável","Normal","Seguro","Estabilidade favorável; ciclo encerrado."],["Q-082","D+7","TEC",1,1,0,0,1,"Parcial","Pontual prioritário","Aprofundada","Parcial","Terceiro contato com erro; sem comprovação de reincidência no mesmo fundamento. Ciclo obrigatório encerrado; D+30 facultativa recomendada 25/12."],["C-CP-002","Estudo inicial","TEC",10,16,2,0,2,"Parcial","Pontual","Normal","Seguro","2 EI e 2 AI; D+7 09/12."],["A-075","D+1","ChatGPT",15,30,2,2,2,"Parcial","Pontual","Normal","Parcial","18/18 específicas anteriores; novos erros Q17,30,33,34; AI Q07,29. D+7 08/12: mínimo 3 inéditas por unidade (dimensão federal-unitária de Lijphart ⭐, liberalismo político, reserva institucional ⭐, correntes democráticas de Luis Felipe Miguel); consociativismo e responsividade. Correção 657 palavras, 159 excluídas. Conclusão operacional pelas atividades confirmadas, situação não selecionada.",12]];
+ const sums=rows.reduce((a,r)=>a.map((n,i)=>n+r[i+3]),[0,0,0,0,0]);
+ if(rows.length!==16||JSON.stringify(sums)!=='[109,231,27,3,26]')throw Error('Fechamento 02/12: totais divergentes.');
+ let changed=false;const conflicts=[];
+ const set=(o,fields)=>{for(const [k,v] of Object.entries(fields))if(v!==undefined&&JSON.stringify(o[k])!==JSON.stringify(v)){o[k]=v;changed=true;}};
+ for(const [id,stage,source,minutes,cs,cu,ws,wu,teacherDomain,reinforcement,depth,selfAssessment,notes,minSpecificQuestions=0] of rows){
+  const u=planById.get(id);if(!u)throw Error('Fechamento 02/12: tópico ausente '+id);
+  const topic=u.code+' — '+u.title,initial=stage==='Estudo inicial';
+  const same=x=>!x.resetForRedo&&(x.planId===id||(!x.planId&&x.subject===u.subject&&topicKey(x)===topicKey({subject:u.subject,topic})));
+  const matching=studyData.attempts.filter(x=>same(x)&&x.date===day&&(x.source===source||(!x.source&&x.platforms?.[source]))&&(x.stage===stage||(!x.stage&&(initial?!stageForContact(x.contact):stageForContact(x.contact)===stage))));
+  const done=studyData.studies.filter(x=>same(x)&&x.status==='Concluído');
+  const rr=studyData.reviews.filter(x=>same(x)&&x.stage===stage);
+  if(matching.length>1||matching.some(x=>[x.cs,x.cu,x.ws,x.wu].some((v,i)=>Number(v||0)!==[cs,cu,ws,wu][i]))||(initial&&(done.length>1||done.some(x=>x.date!==day)))||(!initial&&rr.some(r=>r.status==='Realizada'&&r.doneDate!==day))){conflicts.push(id+' '+stage);continue;}
+  let study=done.find(x=>x.date===day)||done[0];
+  if(initial){
+   if(!study){study=studyData.studies.find(x=>same(x)&&x.status!=='Concluído');if(!study){study={id:'central-20261202-'+id.toLowerCase()+'-initial'};studyData.studies.push(study);changed=true;}}
+   set(study,{planId:id,subject:u.subject,topic,activity:u.flow==='A'?'Aprofundamento':u.flow==='Q'?'Questões':'Complementação (TEC)',status:'Concluído',date:day,durationMinutes:minutes,reportId:origin,recordOrigin:origin,completionConfirmed:true,effectiveDateConfirmed:true});
+   if(id==='C-LP-LING-023')set(study,{releasedAt:'2026-11-26',previousListDate:'2026-11-27',regularizedDate:day});
+  }
+  let a=matching[0];
+  if(!a){a={id:'central-20261202-'+id.toLowerCase()+'-'+(initial?'initial':stage.replace('+','').toLowerCase())+'-attempt'};studyData.attempts.push(a);changed=true;}
+  const total=cs+cu+ws+wu,contact=source==='TEC'?(initial?'1º contato':stage==='D+1'?'2º contato':'3º contato'):(initial?'Estudo inicial':'Revisão '+stage);
+  set(a,{planId:id,studyId:study?.id||a.studyId||null,subject:u.subject,topic,stage,source,contact,date:day,durationMinutes:minutes,cs,cu,ws,wu,correctOther:0,wrongOther:0,questionsAnswered:total,invalidatedQuestions:0,domain:operationalDomainFromCounts(cs+cu,total,null),teacherDomain,reinforcement,nextReviewDepth:depth,selfAssessment,pedagogicalNotes:notes,minSpecificQuestions,reportId:origin,recordOrigin:origin,completionConfirmed:true,completionStatus:'Concluída',effectiveDateConfirmed:true,formalCompletion:'Confirmada',correctedErrors:ws+wu,insecureCorrectStudied:cu,withoutConsultation:true,...(source==='TEC'?{nextTecIntensity:depth,allQuestionsNew:true}:{}),...(id==='A-075'?{hasDifficulties:true,pedagogicalFocus:'Dimensão federal-unitária de Lijphart ⭐; liberalismo político; reserva institucional ⭐; correntes democráticas de Luis Felipe Miguel; consociativismo e responsividade.',formalCompletion:'Conclusão operacional: situação não selecionada'}: {})});
+  if(!initial){
+   let rev=rr.find(r=>r.status==='Realizada'&&r.doneDate===day)||rr.find(r=>!r.doneDate&&r.status!=='Realizada'&&!reviewIsSkipped(r))||rr.find(r=>!r.doneDate&&r.status!=='Realizada');
+   if(!rev){rev={id:'central-20261202-'+id.toLowerCase()+'-'+stage.replace('+','').toLowerCase()+'-review'};studyData.reviews.push(rev);changed=true;}
+   const nominal=study?.date?nextPermittedReviewDate(shiftReviewDate(study.date,stage==='D+1'?1:7)):null;
+   set(rev,{planId:id,studyId:study?.id||rev.studyId||id,subject:u.subject,topic,stage,status:'Realizada',plannedDate:rev.plannedDate||nominal||day,...(['Q-095','C-LP-LING-019'].includes(id)?{originalPlannedDate:'2026-11-28',regularizedDate:day}:{}),doneDate:day,contact,source,durationMinutes:minutes,completionConfirmed:true,effectiveDateConfirmed:true,reportId:origin,recordOrigin:origin,documentaryNotes:notes});
+   for(const k of ['skipped','adaptiveSkip','manualD1Reactivated','skippedAt','skippedReason','adaptiveOptional','proposed','wasNotPerformed','notPerformedDate','notPerformedReason','closedNoFurtherTecReviews'])if(Object.prototype.hasOwnProperty.call(rev,k)){delete rev[k];changed=true;}
+  }
+ }
+ if(changed)writeData();
+ if(conflicts.length)console.warn('Fechamento 02/12: conflitos preservados para auditoria',conflicts);
+}
+
 function replanNov30Pending(){
  const days=['2026-12-02','2026-12-03','2026-12-04'],cutoff='2026-12-01';
  let changed=false;
@@ -6213,6 +6249,7 @@ function replanNov30Pending(){
 
 importNov30Report();
 importDec01Report();
+ importDec02Report();
 reconcileStudyRevisions();
 rebuildWeeklyPlan();
 replanNov29Complements();
@@ -6230,6 +6267,7 @@ window.centralStudySyncApply=function(data){
  for(const k of Object.keys(studyData))if(Array.isArray(data[k]))studyData[k]=data[k];
  importNov30Report();
  importDec01Report();
+ importDec02Report();
  reconcileStudyRevisions();
  rebuildWeeklyPlan();
  replanNov29Complements();
