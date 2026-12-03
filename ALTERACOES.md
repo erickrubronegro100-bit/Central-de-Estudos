@@ -1,5 +1,12 @@
 # Registro de alterações — Central de Estudos
 
+## 02/12/2026 — Proporcionalidade por dias de estudo
+
+- Substituído o equilíbrio por totais semanais iguais pelo equilíbrio da carga A/Q por dia elegível: Semana 6 somente 03 e 04/12 para novas metas, Semanas 7–9 com cinco dias e Semanas 10–11 com seis dias; pesos do saldo 2:5:5:5:6:6. Conclusões de 30/11 a 02/12 preservadas na meta total da Semana 6, sem repetição. Conclusões nos demais dias elegíveis descontadas das respectivas cotas. RFIA inicial somente nas Semanas 7–11, também proporcional aos dias disponíveis. Mantidas folgas em 06, 13 e 20/12 e sábados, 27/12 ativo, revisões adaptativas e complementações conforme liberação. Semana 12 permanece exclusiva para residuais pendentes.
+- Incluída coluna Dias de estudo nas metas semanais; textos do cronograma atualizados. Pares de CP e sequência interna dos fluxos preservados. Arredondamentos inteiros podem causar pequenas diferenças.
+- Projeção com 174 conclusões A/Q recuperadas do código: Semana 6, 15 A + 8 Q pendentes (28 A + 23 Q incluindo realizados); Semanas 7–9, 37 A + 21 Q cada; Semana 10, 44 A + 26 Q; Semana 11, 44 A + 25 Q; Semana 12, 31 residuais quando todos pendentes. Média projetada de 11,5–11,67 tópicos pendentes por dia nas Semanas 6–11. O saldo real é recalculado pelos registros locais e sincronizados.
+- Validação: compilação JavaScript e seis cenários sintéticos, além da projeção documental; 541 tópicos A/Q ativos sem duplicação ou omissão, folgas respeitadas, zero novas iniciações RFIA na Semana 6; diferença máxima de 0,4 tópico/dia entre semanas nos cenários sintéticos. Publicação Netlify e execução integral no navegador não verificadas. Commit `40faea71e626b0712dd45a2492416b88371a5e51`.
+
 ## 02/12/2026 — Equilíbrio semanal e domingos de descanso
 
 - Semana 6: meta de 6 aprofundamentos + 5 tópicos de Questões TEC em cada dia 03 e 04/12, descontadas conclusões efetivas nessas datas; nenhuma iniciação RFIA. Preservado fechamento de 02/12 (sem aprofundamentos iniciais). Revisões e complementações não integram as cotas A/Q.
