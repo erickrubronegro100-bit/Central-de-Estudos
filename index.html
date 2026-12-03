@@ -2257,36 +2257,39 @@ function reallocateDec02Weeks(weeks,last){
   return added;
  }
  const add=(w,date,units)=>{w.units.push(...units);(w.dec02ByDate[date]||(w.dec02ByDate[date]=[])).push(...units);};
- // Só a Semana 6 usa a meta diária aprovada: 6 A + 5 Q nos dias 03 e 04.
- // Conclusões nessas datas descontam a meta, sem repetir estudos nem antecipar RFIA.
- const week6=active.find(w=>w.index===5);
- if(week6){
-  for(const day of plannedQuotaDates(week6)){
-   const done=week6.dec02ByDate[day]||[];
-   const aNeed=Math.max(0,6-done.filter(u=>u.flow==='A').length);
-   const qNeed=Math.max(0,5-done.filter(u=>u.flow==='Q').length);
-   const take=[];while(other.length&&take.length<aNeed){const u=other[0],partner=pairs[u.id]&&other.find(x=>x.id===pairs[u.id]);
-    if(partner&&take.length+2>aNeed)break;
-    take.push(other.shift());if(partner){other.splice(other.indexOf(partner),1);take.push(partner);}
+ // A carga pendente é proporcional aos dias elegíveis, por fluxo.
+ // Na Semana 6, só 03 e 04/12 recebem novas metas; os dias já encerrados
+ // contam no histórico e na meta total, mas não na capacidade futura.
+ function weightedCounts(n,baseline,weights,secondary=baseline){
+  const result=baseline.map(()=>0),eligible=weights.map((v,i)=>v>0?i:-1).filter(i=>i>=0);
+  if(n&&!eligible.length)throw Error('Nenhum dia disponível para o saldo.');
+  for(let k=0;k<n;k++){
+   let best=eligible[0];
+   for(const i of eligible.slice(1)){
+    const x=(baseline[i]+result[i]+.5)/weights[i],y=(baseline[best]+result[best]+.5)/weights[best];
+    const sx=(secondary[i]+result[i]+.5)/weights[i],sy=(secondary[best]+result[best]+.5)/weights[best];
+    if(x<y-1e-9||(Math.abs(x-y)<1e-9&&sx<sy-1e-9))best=i;
    }
-   add(week6,day,[...take,...q.splice(0,qNeed)]);
+   result[best]++;
   }
+  return result;
  }
- // Semanas 7–11: equilibrar primeiro as metas semanais, independentemente de
- // cinco ou seis dias úteis; só então repartir as metas de cada semana pelos dias.
- const future=active.filter(w=>w.index>=6&&w.index<=10);
+ const future=active.filter(w=>w.index>=5&&w.index<=10);
  if(future.length){
-  const doneR=future.map(w=>w.units.filter(u=>u.flow==='A'&&u.subject==='RFIA').length);
-  const doneA=future.map(w=>w.units.filter(u=>u.flow==='A').length);
-  const doneQ=future.map(w=>w.units.filter(u=>u.flow==='Q').length);
-  const rTargets=balancedCounts(rfia.length,doneR,doneA);
-  const aTargets=balancedCounts(other.length,doneA.map((n,i)=>n+rTargets[i]));
+  const dates=future.map(w=>plannedQuotaDates(w)),weights=dates.map(d=>d.length);
+  const recorded=future.map((w,i)=>dates[i].flatMap(d=>w.dec02ByDate[d]||[]));
+  const doneR=recorded.map(a=>a.filter(u=>u.flow==='A'&&u.subject==='RFIA').length);
+  const doneA=recorded.map(a=>a.filter(u=>u.flow==='A').length);
+  const doneQ=recorded.map(a=>a.filter(u=>u.flow==='Q').length);
+  const rWeights=weights.map((n,i)=>future[i].index===5?0:n);
+  const rTargets=weightedCounts(rfia.length,doneR,rWeights,doneA);
+  const aTargets=weightedCounts(other.length,doneA.map((n,i)=>n+rTargets[i]),weights);
   const otherWeekly=assignGroups(groupsOf(other),aTargets);
-  const qTargets=balancedCounts(q.length,doneQ,doneA.map((n,i)=>n+rTargets[i]+otherWeekly[i].length+doneQ[i]));
+  const qTargets=weightedCounts(q.length,doneQ,weights,doneA.map((n,i)=>n+rTargets[i]+otherWeekly[i].length+doneQ[i]));
   let ri=0,qi=0;
   future.forEach((w,i)=>{
    const rs=rfia.slice(ri,ri+rTargets[i]),os=otherWeekly[i],qs=q.slice(qi,qi+qTargets[i]);ri+=rs.length;qi+=qs.length;
-   const days=plannedQuotaDates(w),byDay=days.map(d=>w.dec02ByDate[d]||[]);
+   const days=dates[i],byDay=days.map(d=>w.dec02ByDate[d]||[]);
    if(!days.length)throw Error('Semana sem dias disponíveis: '+w.number);
    const rCounts=balancedCounts(rs.length,byDay.map(a=>a.filter(u=>u.subject==='RFIA'&&u.flow==='A').length),byDay.map(a=>a.length));
    const aCounts=balancedCounts(os.length,byDay.map((a,j)=>a.filter(u=>u.flow==='A').length+rCounts[j]),byDay.map((a,j)=>a.length+rCounts[j]));
@@ -2423,7 +2426,7 @@ function plannedStudyDates(start,end){
 // 22/11 e 29/11 não recebem novas metas; demais domingos são regulares.
 function plannedQuotaDates(week){
  // Semana 5: metas semanais integrais redistribuídas de terça 24 a sexta 27/11.
- // Semana 6: 29/11 sem estudo, 30/11, 01/12 e 02/12 encerrados; saldo entre 02 e 04/12, RFIA somente revisões.
+ // Semana 6: 29/11 sem estudo, 30/11, 01/12 e 02/12 encerrados; saldo entre 03 e 04/12, RFIA somente revisões.
  // Sábado livre e demais semanas inalterados.
  return plannedStudyDates(week.start,week.end).filter(d=>!decemberRestDay(d)&&(
   week.start==='2026-11-29'?d>='2026-12-03':
@@ -3767,7 +3770,7 @@ function weeklySelectedDetails(data,w){
  const residual=w.index===11?rows.filter(u=>u.flow==='A'&&u.legislativePhase==='Residual'):[],shownA=rows.filter(u=>u.flow==='A'&&!residual.includes(u)),shownQ=rows.filter(u=>u.flow==='Q'),shownC=rows.filter(u=>u.flow==='C');
  const empty='<p class="weekly-empty">Nenhum tópico nesta categoria.</p>';
  return '<section class="weekly-selected"><h2>Semana '+w.number+' · '+weekRange(w)+'</h2>'+
- '<p class="weekly-note">Meta da semana: '+w.quotaA+' aprofundamentos, '+w.quotaQ+' tópicos de Questões e '+w.quotaC+' complementações TEC liberadas. Semana 5 encerrada com execução preservada. Tópicos residuais pendentes concentrados na Semana 12 (10–15/01). Semana 6: 29/11 sem estudo; 30/11, 01/12 e 02/12 encerrados; saldo de 6 A + 5 Q por dia em 03 e 04/12, RFIA somente revisões. Semanas 7 a 11 com metas semanais equilibradas; 06, 13 e 20/12 livres; 27/12 mantém estudos. Sábados livres. As metas futuras podem ser ajustadas ao encerramento de cada semana; complementações seguem liberação própria.</p>'+
+ '<p class="weekly-note">Meta da semana: '+w.quotaA+' aprofundamentos, '+w.quotaQ+' tópicos de Questões e '+w.quotaC+' complementações TEC liberadas. Semana 5 encerrada com execução preservada. Tópicos residuais pendentes concentrados na Semana 12 (10–15/01). Semana 6: 29/11 sem estudo; 30/11, 01/12 e 02/12 encerrados; saldo proporcional aos dois dias disponíveis (03 e 04/12), RFIA somente revisões. Semanas 7 a 11 com metas proporcionais aos dias disponíveis (5, 5, 5, 6 e 6); 06, 13 e 20/12 livres; 27/12 mantém estudos. Sábados livres. As metas futuras podem ser ajustadas ao encerramento de cada semana; complementações seguem liberação própria.</p>'+
  '<div class="weekly-kpi">'+
  metricCard('Aprofundamento realizado',w.doneA)+
  metricCard('Questões realizadas',w.doneQ)+
@@ -3799,14 +3802,14 @@ function renderWeeklyWorkspace(){
   const status=w.index<=closed?'Encerrada · saldo redistribuído':
     w.totalPending===0?'Meta concluída':w.index===chosen?'Semana selecionada · cronograma disponível':'Cronograma disponível · meta provisória';
   return '<tr class="'+(w.index===chosen?'weekly-current-row':'')+'"><th><button type="button" class="weekly-select" data-week-select="'+w.index+'">Semana '+w.number+'</button></th>'+
-  '<td>'+weekRange(w)+'</td><td>'+w.quotaA+'</td><td>'+w.doneA+'</td><td>'+w.quotaQ+'</td><td>'+w.doneQ+'</td>'+
+  '<td>'+weekRange(w)+'</td><td>'+(w.index<5?'—':w.index===5?'5 (2 restantes em 02/12)':plannedQuotaDates(w).length)+'</td><td>'+w.quotaA+'</td><td>'+w.doneA+'</td><td>'+w.quotaQ+'</td><td>'+w.doneQ+'</td>'+
   '<td>'+w.quotaC+'</td><td>'+w.doneC+'</td><td>'+w.quotaTotal+'</td><td>'+w.totalDoneWeek+'</td><td>'+w.totalPending+'</td><td>'+ideal+'</td>'+saldoCell+'<td>'+escapeHtml(status)+'</td></tr>';
  }).join('');
  const history=weeklyHistoricalComparison(d),historicalDone=history.done,historicalIdeal=history.ideal;
  return weeklySnapshot()+
- '<p class="weekly-pause">Domingo 22/11 e segunda 23/11 aparecem na Semana 5 com 0 A + 0 Q, reservados para atividades atrasadas. Semana 5 encerrada em 27/11: preserva a execução efetiva. Os tópicos residuais pendentes integram a meta obrigatória da Semana 12 (10–15/01). Saldo não residual A/Q redistribuído entre as Semanas 6–11; as metas TEC continuam independentes; 29/11 sem estudo; 30/11, 01/12 e 02/12 encerrados; saldo da Semana 6 de 6 A + 5 Q por dia em 03 e 04/12; RFIA somente revisões. Semanas 7 a 11 com metas equilibradas; domingos 06, 13 e 20/12 livres; 27/12 com estudos. Sábados livres. De 10 a 15/01, tópicos residuais obrigatórios. A distribuição futura é provisória e poderá ser recalculada após cada encerramento semanal, mantendo o histórico e a sequência pedagógica. As complementações TEC possuem liberação própria. Clique no número de uma semana para consultar seus tópicos e use o Cronograma de estudos do dia para selecionar qualquer data das semanas restantes.</p>'+
+ '<p class="weekly-pause">Domingo 22/11 e segunda 23/11 aparecem na Semana 5 com 0 A + 0 Q, reservados para atividades atrasadas. Semana 5 encerrada em 27/11: preserva a execução efetiva. Os tópicos residuais pendentes integram a meta obrigatória da Semana 12 (10–15/01). Saldo não residual A/Q redistribuído entre as Semanas 6–11; as metas TEC continuam independentes; 29/11 sem estudo; 30/11, 01/12 e 02/12 encerrados; saldo da Semana 6 proporcional aos dois dias restantes (03 e 04/12); RFIA somente revisões. Semanas 7 a 11 com metas proporcionais aos dias disponíveis (5, 5, 5, 6 e 6); domingos 06, 13 e 20/12 livres; 27/12 com estudos. Sábados livres. De 10 a 15/01, tópicos residuais obrigatórios. A distribuição futura é provisória e poderá ser recalculada após cada encerramento semanal, mantendo o histórico e a sequência pedagógica. As complementações TEC possuem liberação própria. Clique no número de uma semana para consultar seus tópicos e use o Cronograma de estudos do dia para selecionar qualquer data das semanas restantes.</p>'+
  '<div class="weekly-kpi">'+metricCard('Ideal histórico A/Q/C — Até semana atual (Semana '+history.weekNumber+')',historicalIdeal)+metricCard('Realizado histórico A/Q/C — Até semana atual (Semana '+history.weekNumber+')',historicalDone)+metricCard('Diferença histórica A/Q/C',(historicalDone-historicalIdeal>0?'+':'')+(historicalDone-historicalIdeal))+metricCard('Total de Aprofundamento',A.length)+metricCard('Total de Questões',Q.length)+metricCard('Complementação cadastrada',C.length)+'</div>'+
- panel('Metas semanais — Previsto × Realizado','Metas futuras: Semana 5 encerrada; residuais pendentes na meta da Semana 12; saldo A e Q distribuído equitativamente; Semana 6: 29/11 sem metas, 30/11, 01/12 e 02/12 encerrados, saldo de 6 A + 5 Q por dia em 03 e 04/12; RFIA somente revisões; Semanas 7–11 equilibradas; 06, 13 e 20/12 livres; 27/12 com estudos; sábados livres. De 10 a 15/01, meta de tópicos residuais. O saldo compara o ideal histórico ao realizado.','<div class="platform-scroll"><table class="platform-table weekly-table"><thead><tr><th>Semana</th><th>Período</th><th>Meta A</th><th>Feito A</th><th>Meta Q</th><th>Feito Q</th><th>Meta C</th><th>Feito C</th><th>Meta Total</th><th>Feito Total</th><th>Pendentes</th><th>Ideal histórico A/Q/C</th><th>Saldo A/Q/C</th><th>Situação</th></tr></thead><tbody>'+rows+'</tbody></table></div>')+
+ panel('Metas semanais — Previsto × Realizado','Metas futuras: Semana 5 encerrada; residuais pendentes na meta da Semana 12; saldo A e Q distribuído proporcionalmente aos dias de estudo; Semana 6: 29/11 sem metas, 30/11, 01/12 e 02/12 encerrados, saldo proporcional aos dois dias disponíveis (03 e 04/12); RFIA somente revisões; Semanas 7–11 proporcionais a 5, 5, 5, 6 e 6 dias; 06, 13 e 20/12 livres; 27/12 com estudos; sábados livres. De 10 a 15/01, meta de tópicos residuais. O saldo compara o ideal histórico ao realizado.','<div class="platform-scroll"><table class="platform-table weekly-table"><thead><tr><th>Semana</th><th>Período</th><th>Dias de estudo</th><th>Meta A</th><th>Feito A</th><th>Meta Q</th><th>Feito Q</th><th>Meta C</th><th>Feito C</th><th>Meta Total</th><th>Feito Total</th><th>Pendentes</th><th>Ideal histórico A/Q/C</th><th>Saldo A/Q/C</th><th>Situação</th></tr></thead><tbody>'+rows+'</tbody></table></div>')+
  (selected?weeklySelectedDetails(d,selected):'<p class="weekly-note">Todas as semanas planejadas foram encerradas.</p>');
 }
 // Quadro por matéria: unidade cadastrada conta uma vez por ID; complemento TEC
@@ -4213,7 +4216,7 @@ function renderDailyStudyWorkspace(){
  const originalHistorical=date<today?dailyStudyAssignments(date).units:[];
  const historyPanel=originalHistorical.length?'<details class="history-original"><summary>Programação original desta data · '+originalHistorical.length+' tópico(s)</summary><div class="daily-topic-list">'+originalHistorical.map(u=>{const record=completed.get(u.id);return '<div class="daily-review-item" data-state="'+(record?'done':'pending')+'"><div><strong>'+escapeHtml(u.code)+'</strong><span>'+escapeHtml(u.title)+'</span><small>'+(record?'Concluído em '+dateBR(record.date):'Não concluído na programação original')+'</small></div></div>'}).join('')+'</div></details>':'';
  return (date==='2026-11-23'?renderNov23CloseoutCard():'')+weekChoices+'<div class="daily-controls"><label for="dailyDate">Data · Semana '+planWeek.number+'</label><button type="button" data-daily-step="-1">‹ Anterior</button><input type="date" id="dailyDate" min="'+availableWeeks[0].start+'" max="'+availableWeeks.at(-1).end+'" value="'+date+'"><button type="button" data-daily-step="1">Próximo ›</button><button type="button" data-daily-date="'+studyDays[0]+'">Início da semana</button></div>'+
- '<div class="daily-weekstrip">'+days+'</div><p class="daily-note">Cronograma detalhado das '+availableWeeks.length+' semanas restantes (Semanas '+availableWeeks[0].number+' a '+availableWeeks.at(-1).number+'). Na Semana '+planWeek.number+', a meta de '+weeklyGoal+' tópicos ('+planWeek.quotaA+' A + '+planWeek.quotaQ+' Q) é equilibrada semanalmente e distribuída nos dias de estudo (06, 13 e 20/12 livres; 27/12 com estudos), exceto a Semana 6: 29/11 sem estudo, 30/11, 01/12 e 02/12 encerrados e saldo de 6 A + 5 Q por dia em 03 e 04/12; RFIA somente revisões; residuais pendentes na Semana 12. Total diário conferido: '+scheduledWeekCount+'. As metas futuras podem ser recalculadas após o encerramento de cada semana, preservando os registros concluídos e a sequência pedagógica. Complementações TEC seguem liberação própria. RFIA tem D+1 e D+7 obrigatórias; nas demais disciplinas, a revisão principal é adaptativa. D+30 é facultativa. Sábados livres.</p>'+
+ '<div class="daily-weekstrip">'+days+'</div><p class="daily-note">Cronograma detalhado das '+availableWeeks.length+' semanas restantes (Semanas '+availableWeeks[0].number+' a '+availableWeeks.at(-1).number+'). Na Semana '+planWeek.number+', a meta de '+weeklyGoal+' tópicos ('+planWeek.quotaA+' A + '+planWeek.quotaQ+' Q) é proporcional aos dias disponíveis e equilibrada entre os dias de estudo (06, 13 e 20/12 livres; 27/12 com estudos), exceto a Semana 6: 29/11 sem estudo, 30/11, 01/12 e 02/12 encerrados e saldo proporcional aos dois dias disponíveis (03 e 04/12); RFIA somente revisões; residuais pendentes na Semana 12. Total diário conferido: '+scheduledWeekCount+'. As metas futuras podem ser recalculadas após o encerramento de cada semana, preservando os registros concluídos e a sequência pedagógica. Complementações TEC seguem liberação própria. RFIA tem D+1 e D+7 obrigatórias; nas demais disciplinas, a revisão principal é adaptativa. D+30 é facultativa. Sábados livres.</p>'+
  progressHeader+progress+nextMarkup+historyPanel+pendingActivitiesPanel(backlog)+'<div class="weekly-kpi">'+metricCard('Aprofundamentos do dia',A.length)+metricCard('Tópicos de Questões do dia',Q.length)+metricCard('Complementações do dia',displayedComplements.length)+metricCard('Revisões na agenda',revs.length)+metricCard('Pendências anteriores',carryCount)+metricCard('Tempo líquido',time.known?clockMinutes(time.minutes):'N/I')+metricCard('Meta de tempo','3h00 (TEC incluso)')+metricCard('Tempo programado',clockMinutes(budget.compulsory))+metricCard('Tempo livre estimado',clockMinutes(budget.remaining))+'</div>'+(budget.overload?'<p class="daily-note"><strong>Atenção:</strong> carga estimada superior a 3h líquidas em '+clockMinutes(budget.overload)+'. Ajuste prioridades sem marcar tarefas como realizadas.</p>':'')+
 
  '<div class="section-divider"><strong>1 · Revisões — realizar primeiro</strong></div>'+
