@@ -1,5 +1,12 @@
 # Registro de alterações — Central de Estudos
 
+## 03/12/2026 — Fechamento diário e transferência de pendências
+
+- Importação idempotente do fechamento de 03/12: 20 atividades (10 iniciais, 10 D+7), 170 min (94,44% da meta), 353 questões respondidas, 352 válidas, 1 anulada (LP/LING 19, Q05), 296 AS, 32 AI, 10 ES, 14 EI, 328 acertos e 24 erros. Nove atividades TEC, onze ChatGPT. Aglutinações LP/LING 24+25 e 26+27 preservadas em suas unidades ativas, sem duplicação de tempo ou questões. Notas docentes, autoavaliação, reforços, profundidade e mínimos de questões específicas incorporados.
+- Calendário adaptativo: CP 9 e TI 19, D+1 em 04/12; AP 9 também D+1 pela meta TEC vigente de 90%, embora o RIP não informe prioridade estratégica. Sete D+7 principais em 10/12. D+30 facultativas de AP 7, DA 51 e DA 52 respeitam sábado livre e data-base. CP 9: 18 específicas obrigatórias; LP/LING 24, LP/LING 26 e PL 36: 15 específicas em conjunto.
+- Todo saldo inicial de 03/12 transferido para 04/12, mantendo a meta semanal proporcional e as conclusões efetivas do dia. Revisões obrigatórias e complementações liberadas pendentes até 03/12 passam a 04/12 com data-base preservada. RFIA somente revisões na Semana 6; folgas de dezembro e residuais da Semana 12 mantidos.
+- Validação: sintaxe JavaScript; importação simulada idempotente com 20 tentativas, 10 iniciais, 10 revisões, 170 min, 353 respondidas (1 anulada), 328 acertos e 24 erros. Quatro cenários sintéticos confirmaram ausência de pendências iniciais em 03/12 após a transferência, 541 unidades A/Q sem omissões ou duplicações e folgas preservadas. Quantidade efetiva de pendências depende dos registros locais. Publicação Netlify e execução integral no navegador não verificadas. Commit `100ce5d06821337974c589839de1ed0f5693be7e`.
+
 ## 02/12/2026 — Proporcionalidade por dias de estudo
 
 - Substituído o equilíbrio por totais semanais iguais pelo equilíbrio da carga A/Q por dia elegível: Semana 6 somente 03 e 04/12 para novas metas, Semanas 7–9 com cinco dias e Semanas 10–11 com seis dias; pesos do saldo 2:5:5:5:6:6. Conclusões de 30/11 a 02/12 preservadas na meta total da Semana 6, sem repetição. Conclusões nos demais dias elegíveis descontadas das respectivas cotas. RFIA inicial somente nas Semanas 7–11, também proporcional aos dias disponíveis. Mantidas folgas em 06, 13 e 20/12 e sábados, 27/12 ativo, revisões adaptativas e complementações conforme liberação. Semana 12 permanece exclusiva para residuais pendentes.
