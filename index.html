@@ -2297,12 +2297,10 @@ function reallocateDec02Weeks(weeks,last){
    const rs=rfia.slice(ri,ri+rTargets[i]),os=otherWeekly[i],qs=q.slice(qi,qi+qTargets[i]);ri+=rs.length;qi+=qs.length;
    const days=dates[i],byDay=days.map(d=>w.dec02ByDate[d]||[]);
    if(!days.length)throw Error('Semana sem dias disponíveis: '+w.number);
-   const dayWeights=days.map(d=>{
-    if(w.index!==6)return 1;
-    const count=studyData.reviews.filter(r=>!r.resetForRedo&&!r.doneDate&&r.status!=='Realizada'&&['D+1','D+7'].includes(r.stage)&&reviewIsRequired(r)&&
-     (r.plannedDate===d||(d==='2026-12-08'&&r.plannedDate&&r.plannedDate<d))).length;
-    return Math.max(15,180-18-count*11)/162;
-   });
+   // 08/12: distribuir a meta semanal em cotas iguais por dia elegível,
+   // inclusive de terça (08/12) a sexta (11/12), sem ponderar pela carga de revisões.
+   // As conclusões já registradas permanecem na data efetiva.
+   const dayWeights=days.map(()=>1);
    const rCounts=weightedCounts(rs.length,byDay.map(a=>a.filter(u=>u.subject==='RFIA'&&u.flow==='A').length),dayWeights,byDay.map(a=>a.length));
    const aCounts=weightedCounts(os.length,byDay.map((a,j)=>a.filter(u=>u.flow==='A').length+rCounts[j]),dayWeights,byDay.map((a,j)=>a.length+rCounts[j]));
    const otherDaily=assignGroups(groupsOf(os),aCounts);
