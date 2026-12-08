@@ -918,8 +918,14 @@ function reschedulePendingSaturdayReviews(){
  let changed=false;
  for(const r of studyData.reviews){
   if(r.resetForRedo||r.doneDate||r.status==='Realizada'||r.status==='Não realizada'||reviewIsSkipped(r)||r.closedNoFurtherTecReviews||!r.plannedDate||r.plannedDate<'2026-11-04')continue;
-  const planned=nextPermittedReviewDate(r.plannedDate);
+  // A folga dos domingos 13 e 20/12 foi revogada. Restaurar somente
+  // deslocamentos automáticos de descanso que ainda não foram executados.
+  const restored=r.originalPlannedDate?nextPermittedReviewDate(r.originalPlannedDate):null;
+  const wasSundayPause=restored&&['2026-12-13','2026-12-20'].includes(restored)&&r.plannedDate===shiftReviewDate(restored,1)&&
+   /^(Dia de descanso:|Sábado sem estudos:)/.test(r.rescheduledReason||'');
+  const planned=wasSundayPause?restored:nextPermittedReviewDate(r.plannedDate);
   if(planned===r.plannedDate)continue;
+  if(wasSundayPause){r.plannedDate=planned;r.rescheduledReason='Domingo reincorporado ao cronograma em 08/12; data-base preservada.';changed=true;continue;}
   if(!r.originalPlannedDate)r.originalPlannedDate=r.plannedDate;
   r.plannedDate=planned;
   r.rescheduledReason='Dia de descanso: revisão transferida ao próximo dia de estudo.';
@@ -6475,6 +6481,8 @@ function replanNov30Pending(){
   }
  }
  const due=studyData.reviews.filter(r=>pending(r)&&r.plannedDate&&r.plannedDate<=cutoff);
+ // As D+30 continuam facultativas, inclusive se já constavam no dia encerrado.
+ for(const r of studyData.reviews){if(r.stage==='D+30'&&!r.resetForRedo&&!r.doneDate&&!r.closedNoFurtherTecReviews&&!reviewIsSkipped(r)&&['Programada','Pendente','Facultativa'].includes(r.status)&&r.plannedDate==='2026-12-07'&&eligibleOptionalD30(r)){if(!r.originalPlannedDate)r.originalPlannedDate=r.plannedDate;r.plannedDate=days[0];r.rescheduledReason='Fechamento 07/12: D+30 facultativa disponibilizada em 08/12.';changed=true;}}
  const loads=days.map(d=>studyData.reviews.filter(r=>pending(r)&&r.plannedDate===d).length);
  const move=(r,i)=>{if(!r.originalPlannedDate)r.originalPlannedDate=r.plannedDate;r.plannedDate=days[i];r.rescheduledReason='Fechamento 07/12: revisão pendente transferida para 08/12, preservada data-base.';loads[i]++;changed=true;};
  for(const r of due.filter(r=>r.stage==='D+1'))move(r,0);
