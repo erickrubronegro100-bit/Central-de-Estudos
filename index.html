@@ -1187,13 +1187,13 @@ function completeReviewFromContact(attempt){
  if(attempt.platformNote&&/sem revisão/i.test(attempt.platformNote)){attempt.platformNote='Contato classificado como revisão '+stage+' conforme regra universal.';changed=true}
  if(attempt.stage!==stage){attempt.stage=stage;changed=true}
  const subject=attempt.subject,topic=topicKey(attempt);
- const all=studyData.reviews.filter(r=>r.subject===subject&&topicKey(r)===topic&&r.stage===stage);
+ const all=studyData.reviews.filter(r=>!r.resetForRedo&&r.subject===subject&&topicKey(r)===topic&&r.stage===stage);
  // Prevaleça a programação previamente existente: o contato pode ser feito fora da data.
  let row=all.find(r=>r.status==='Realizada'&&r.doneDate===attempt.date)||
   (subject==='RFIA'&&['D+1','D+7'].includes(stage)?all.find(r=>!r.resetForRedo&&!reviewIsSkipped(r)&&!r.closedNoFurtherTecReviews&&r.status!=='Não realizada'&&r.status!=='Realizada'):null)||
   all.find(r=>r.plannedDate===attempt.date)||all.find(r=>r.doneDate===attempt.date)||all[0];
  if(!row){
-  const study=studyData.studies.find(x=>x.subject===subject&&topicKey(x)===topic&&x.status==='Concluído');
+  const study=studyData.studies.find(x=>!x.resetForRedo&&x.subject===subject&&topicKey(x)===topic&&x.status==='Concluído');
   const offsets={'D+1':1,'D+7':7,'D+30':30};
   const planned=study?shiftReviewDate(study.date,offsets[stage]):null;
   row={id:freshId(),studyId:study?.id||attempt.studyId,subject,topic:attempt.topic,stage,
@@ -2288,7 +2288,7 @@ function reallocateDec02Weeks(weeks,last){
   const doneA=recorded.map(a=>a.filter(u=>u.flow==='A').length);
   const doneQ=recorded.map(a=>a.filter(u=>u.flow==='Q').length);
   const rWeights=weights.map((n,i)=>future[i].index===5?0:n);
-  const rTargets=weightedCounts(rfia.length,doneR,rWeights,doneA);
+  const rTargets=weightedCounts(rfia.length,doneR,rWeights);
   const aTargets=weightedCounts(other.length,doneA.map((n,i)=>n+rTargets[i]),weights);
   const otherWeekly=assignGroups(groupsOf(other),aTargets);
   const qTargets=weightedCounts(q.length,doneQ,weights,doneA.map((n,i)=>n+rTargets[i]+otherWeekly[i].length+doneQ[i]));
@@ -2335,7 +2335,26 @@ function reallocateDec02Weeks(weeks,last){
 
 // Calendário civil: domingo a sábado. A partir do fechamento de 07/12,
 // conservar cada conclusão na semana da data efetiva e repartir só o saldo.
+// Reinício integral de RFIA em 08/12: preservar os registros originais,
+ // mas excluir o ciclo anterior das conclusões e revisões ativas.
+function restartRfiaCycle(){
+ const cutoff='2026-12-08';
+ if(todayISO()<cutoff)return;
+ const ids=new Set(planUnits.filter(u=>u.subject==='RFIA'&&u.flow==='A').map(u=>u.id));
+ const rfia=x=>x.subject==='RFIA'||ids.has(x.planId);
+ const oldIds=new Set(studyData.studies.filter(x=>rfia(x)&&(x.resetForRedo||!x.date||x.date<cutoff)).map(x=>x.id));
+ const newIds=new Set(studyData.studies.filter(x=>rfia(x)&&!x.resetForRedo&&x.date>=cutoff).map(x=>x.id));
+ let changed=false;
+ const archive=x=>{if(!x.resetForRedo){x.resetForRedo=true;x.resetForRedoAt=cutoff;x.resetForRedoReason='Reinício integral de RFIA em 08/12/2026';changed=true;}};
+ for(const x of studyData.studies)if(rfia(x)&&oldIds.has(x.id))archive(x);
+ for(const x of studyData.attempts)if((rfia(x)||oldIds.has(x.studyId))&&(oldIds.has(x.studyId)||!x.date||x.date<cutoff))archive(x);
+ for(const x of studyData.reviews)if((rfia(x)||oldIds.has(x.studyId))&&
+  (oldIds.has(x.studyId)||(x.doneDate?x.doneDate<cutoff:!newIds.has(x.studyId))))archive(x);
+ for(const x of studyData.classifications)if((rfia(x)||oldIds.has(x.studyId))&&(oldIds.has(x.studyId)||(x.date&&x.date<cutoff)))archive(x);
+ if(changed)writeData();
+}
 function rebuildCivilWeeklyPlan(){
+ restartRfiaCycle();
  const a=planUnits.filter(u=>u.flow==='A'),q=planUnits.filter(u=>u.flow==='Q');
  const idealA=evenQuotas(a.length,11),idealQ=evenQuotas(q.length,11);
  const start='2026-10-25';
@@ -3287,7 +3306,7 @@ function complementMetrics(u){
 
 function planOverlays(){
  const map=new Map();
- for(const x of studyData.studies)if(x.planId&&planById.has(x.planId)){
+ for(const x of studyData.studies)if(!x.resetForRedo&&x.planId&&planById.has(x.planId)){
   const old=map.get(x.planId);
   if(!old||x.status==="Concluído"||old.status!=="Concluído")map.set(x.planId,x);
  }
@@ -3350,14 +3369,14 @@ function planDisplayRow(x){
 function setPlanDone(id,done){
  const u=planById.get(id);if(!u)return;
  if(u.flow==="C"){toast("Registre a etapa no bloco TEC para preservar as questões e as datas.");return;}
- let current=studyData.studies.find(x=>x.planId===id);
+ let current=studyData.studies.find(x=>x.planId===id&&!x.resetForRedo);
  if(done){
   if(!current){current={id:freshId(),planId:id,subject:u.subject,topic:u.code+" — "+u.title,activity:u.flow==="A"?"Aprofundamento":"Questões",status:"Concluído",date:todayISO()};studyData.studies.push(current);}
   else{current.status="Concluído";current.date=todayISO();delete current.resetForRedo;}
   ensureScheduledReviews(current);
  }else if(u.subject==="CP"&&(u.code==="CP 1"||u.code==="CP 2")){
   if(current){current.status="Planejado";current.previousStudyDate=current.date;current.date="";current.resetForRedo=true;}
- }else studyData.studies=studyData.studies.filter(x=>x.planId!==id);
+ }else studyData.studies=studyData.studies.filter(x=>x.planId!==id||x.resetForRedo);
  writeData();
  try{rebuildWeeklyPlan()}catch(e){console.error('Falha ao recalcular cronograma após conclusão:',e);toast('Replanejamento não concluído; o registro foi preservado.');}
  renderWorkspace(workspaceById[activeView]);refreshOverview();toast(done?"Estudo concluído.":"Estudo reaberto.");
@@ -6531,6 +6550,7 @@ importDec01Report();
  importDec03Report();
  importDec04Report();
  importDec07Report();
+ restartRfiaCycle();
 reconcileStudyRevisions();
 replanNov30Pending();
 rebuildWeeklyPlan();
@@ -6553,6 +6573,7 @@ window.centralStudySyncApply=function(data){
  importDec03Report();
  importDec04Report();
  importDec07Report();
+ restartRfiaCycle();
  reconcileStudyRevisions();
  replanNov30Pending();
  rebuildWeeklyPlan();
