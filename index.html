@@ -2225,7 +2225,7 @@ function reallocateDec02Weeks(weeks,last){
  const pool=planUnits.filter(u=>['A','Q'].includes(u.flow)&&!retained.has(u.id)),order=(a,b)=>a.order-b.order;
  const residual=u=>u.flow==='A'&&u.legislativePhase==='Residual';
  const active=weeks.slice(startIndex);
- const final={index:11,number:12,start:'2027-01-11',end:'2027-01-15',units:[],quotaA:0,quotaQ:0,idealA:0,idealQ:0,dec02ByDate:{}};
+ const final={index:11,number:12,start:todayISO()>='2026-12-08'?'2027-01-10':'2027-01-11',end:todayISO()>='2026-12-08'?'2027-01-16':'2027-01-15',units:[],quotaA:0,quotaQ:0,idealA:0,idealQ:0,dec02ByDate:{}};
  weeks.push(final);
  for(const w of active){w.units=[];w.dec02ByDate={};}
  const pending=[];
@@ -2335,7 +2335,33 @@ function reallocateDec02Weeks(weeks,last){
  if(allocated.length!==expected.length||new Set(allocated).size!==allocated.length||expected.some(u=>!allocated.includes(u.id)))throw Error('Redistribuição: duplicidade ou omissão.');
 }
 
+// Calendário civil: domingo a sábado. A partir do fechamento de 07/12,
+// conservar cada conclusão na semana da data efetiva e repartir só o saldo.
+function rebuildCivilWeeklyPlan(){
+ const a=planUnits.filter(u=>u.flow==='A'),q=planUnits.filter(u=>u.flow==='Q');
+ const idealA=evenQuotas(a.length,11),idealQ=evenQuotas(q.length,11);
+ const start='2026-10-25';
+ const weeks=Array.from({length:11},(_,i)=>({index:i,number:i+1,
+  start:shiftAgendaDate(start,i*7),end:shiftAgendaDate(start,i*7+6),
+  historical:i<2,adjusted:i===1,units:[],quotaA:0,quotaQ:0,idealA:idealA[i],idealQ:idealQ[i]}));
+ for(const u of [...a,...q]){
+  const d=completionOf(u)?.date;
+  if(!d)continue;
+  const w=weeks.find(w=>dateBetween(d,w.start,w.end))||(d<start?weeks[0]:null);
+  if(w)w.units.push(u);
+ }
+ const last=lastClosedStudyWeekIndex(weeks);
+ reallocateDec02Weeks(weeks,Math.min(last,10));
+ studyWeeks=weeks;
+ nov25IntegratedRank.clear();
+ let rank=0;
+ for(const w of studyWeeks)for(const u of w.units)if(u.flow==='A'&&!nov25IntegratedRank.has(u.id))nov25IntegratedRank.set(u.id,rank++);
+ integratedSequenceOrder.clear();
+ complementSequence().forEach((u,i)=>integratedSequenceOrder.set(u.id,i));
+ weeklyUnitIndex=new Map(studyWeeks.flatMap(w=>w.units.map(u=>[u.id,w.index])));
+}
 function rebuildWeeklyPlan(){
+ if(todayISO()>='2026-12-08'){rebuildCivilWeeklyPlan();return;}
  const base=redistributeWeek3Aprofundamento(buildWeeklyPlan());
  const last=lastClosedStudyWeekIndex(base);
  studyWeeks=rebalanceAfterClosedStudyWeek(base);
@@ -2685,14 +2711,14 @@ function renderStudyWorkspace(v){
 }
 
 
-function studyDaysRemaining(day,limit='2027-01-10'){
+function studyDaysRemaining(day,limit=todayISO()>='2026-12-08'?'2027-01-09':'2027-01-10'){
  // Contagem inclusiva: apenas dias contidos nas semanas do planejamento.
  const start=day>studyWeeks[0].start?day:studyWeeks[0].start;
  if(start>limit)return 0;
  let total=0;
  for(let current=start;current<=limit;){
   const date=new Date(current+'T12:00:00Z');
-  if(date.getUTCDay()!==6&&current!=='2026-11-22'&&
+  if(date.getUTCDay()!==6&&current!=='2026-11-22'&&!decemberRestDay(current)&&
     studyWeeks.some(w=>current>=w.start&&current<=w.end))total++;
   date.setUTCDate(date.getUTCDate()+1);
   current=date.toISOString().slice(0,10);
@@ -3826,7 +3852,7 @@ function renderWeeklyWorkspace(){
   const status=w.index<=closed?'Encerrada · saldo redistribuído':
     w.totalPending===0?'Meta concluída':w.index===chosen?'Semana selecionada · cronograma disponível':'Cronograma disponível · meta provisória';
   return '<tr class="'+(w.index===chosen?'weekly-current-row':'')+'"><th><button type="button" class="weekly-select" data-week-select="'+w.index+'">Semana '+w.number+'</button></th>'+
-  '<td>'+weekRange(w)+'</td><td>'+(w.index<5?'—':w.index===5?'5 (encerrada)':w.index===6?'6 (5 restantes em 07/12)':plannedQuotaDates(w).length)+'</td><td>'+w.quotaA+'</td><td>'+w.doneA+'</td><td>'+w.quotaQ+'</td><td>'+w.doneQ+'</td>'+
+  '<td>'+weekRange(w)+'</td><td>'+(w.index<5?'—':w.index===5?'5 (encerrada)':w.index===6?(todayISO()>='2026-12-08'?'5 (4 restantes em 08/12)':'6 (5 restantes em 07/12)'):plannedQuotaDates(w).length)+'</td><td>'+w.quotaA+'</td><td>'+w.doneA+'</td><td>'+w.quotaQ+'</td><td>'+w.doneQ+'</td>'+
   '<td>'+w.quotaC+'</td><td>'+w.doneC+'</td><td>'+w.quotaTotal+'</td><td>'+w.totalDoneWeek+'</td><td>'+w.totalPending+'</td><td>'+ideal+'</td>'+saldoCell+'<td>'+escapeHtml(status)+'</td></tr>';
  }).join('');
  const history=weeklyHistoricalComparison(d),historicalDone=history.done,historicalIdeal=history.ideal;
@@ -4027,7 +4053,7 @@ function dailyFreeTimePanel(date,completed,backlog){
    .filter(day=>day>date).flatMap(day=>dailyStudyAssignments(day).units);
   return w.units;
  }).filter(u=>u.flow==='A'&&
-  !completed.has(u.id)&&!todayIds.has(u.id)&&(u.legislativePhase!=='Residual'||date>='2027-01-11'))
+  !completed.has(u.id)&&!todayIds.has(u.id)&&(u.legislativePhase!=='Residual'||date>=(todayISO()>='2026-12-08'?'2027-01-10':'2027-01-11')))
  .sort((a,b)=>a.order-b.order);
  const unique=[...new Map(candidates.filter(u=>!(date>='2026-11-29'&&date<'2026-12-06'&&u.subject==='RFIA')).map(u=>[u.id,u])).values()];
  const optional=optionalD30For(date).sort((a,b)=>
@@ -4068,7 +4094,7 @@ function dailyFreeTimePanel(date,completed,backlog){
  '<div class="emptytable">Sem folga estimada para antecipar atividades. Conclua as programadas e atualize os tempos efetivos.</div>'):'');
 }
 function residualComplementPanel(date,completed){
- if(!dateBetween(date,'2027-01-11','2027-01-15'))return '';
+ if(!dateBetween(date,todayISO()>='2026-12-08'?'2027-01-10':'2027-01-11','2027-01-15'))return '';
  const focus=planUnits.filter(u=>u.flow==='A'&&/^P[12]$/.test(u.priority||'')&&completed.has(u.id))
   .map(u=>{
    const study=studyData.studies.find(s=>s.planId===u.id&&s.status==='Concluído'&&!s.resetForRedo);
