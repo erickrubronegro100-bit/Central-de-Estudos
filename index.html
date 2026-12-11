@@ -1138,7 +1138,7 @@ function ensureScheduledReviews(study){
     ['Programada','Pendente','Facultativa'].includes(r.status)&&!r.closedNoFurtherTecReviews&&!reviewIsSkipped(r));
   const reportNov30=study.date==='2026-11-30'&&study.reportId==='fechamento-2026-11-30';
   const reportDec01=study.date==='2026-12-01'&&study.reportId==='fechamento-2026-12-01';
-  if(plannedDate<todayISO()&&!replacingOutstandingD1&&!openTecCycle&&!reportNov30&&!reportDec01&&study.reportId!=='fechamento-2026-12-02'&&study.reportId!=='fechamento-2026-12-03'&&study.reportId!=='fechamento-2026-12-04'&&study.reportId!=='fechamento-2026-12-07'&&study.reportId!=='fechamento-2026-12-08'&&study.reportId!=='fechamento-2026-12-09'&&!fixedRequired)continue;
+  if(plannedDate<todayISO()&&!replacingOutstandingD1&&!openTecCycle&&!reportNov30&&!reportDec01&&study.reportId!=='fechamento-2026-12-02'&&study.reportId!=='fechamento-2026-12-03'&&study.reportId!=='fechamento-2026-12-04'&&study.reportId!=='fechamento-2026-12-07'&&study.reportId!=='fechamento-2026-12-08'&&study.reportId!=='fechamento-2026-12-09'&&study.reportId!=='fechamento-2026-12-10'&&!fixedRequired)continue;
   studyData.reviews.push({
    id:freshId(),studyId:study.id,planId:study.planId,subject:study.subject,topic:study.topic,
    stage,status:'Programada',plannedDate,doneDate:'',autoScheduled:true,
@@ -1711,6 +1711,7 @@ const CONSOLIDATED_TIME_MINUTES={
 };
 function dailyRegisteredStudyMinutes(date){
  const attempts=studyData.attempts.filter(a=>a.date===date);
+ if(date==='2026-12-10'&&attempts.filter(a=>a.reportId==='fechamento-2026-12-10').length===27)return {minutes:331,known:27,unknown:0,source:'Fechamento 10/12: ChatGPT 291 min + TEC 40 min não individualizados'};
  // Os 81 minutos do fechamento confirmado de 15/11 são o total líquido
  // do dia; os 67 minutos dos três relatórios complementares não se somam.
  // Preservar todas as durações individuais e consolidar sem dupla contagem.
@@ -2341,17 +2342,17 @@ function reallocateDec02Weeks(weeks,last){
    const original=[...aGroups[i],...originalR.slice(ri,ri+rCounts[i]),...originalQ.slice(qi,qi+qCounts[i])];
    ri+=rCounts[i];qi+=qCounts[i];
    const pending=original.filter(u=>!completionOf(u));
-   if(carryWindow&&d==='2026-12-09'){transferred.push(...pending);return;}
+   if(carryWindow&&['2026-12-09','2026-12-10'].includes(d)){transferred.push(...pending);return;}
    add(w,d,pending);
   });
   if(carryWindow&&transferred.length){
-   const thursday=slots.find(x=>x.d==='2026-12-10');
-   if(!thursday)throw Error('Quinta-feira indisponível para transferência.');
+   const thursday=slots.find(x=>x.d==='2026-12-11');
+   if(!thursday)throw Error('Sexta-feira indisponível para transferência.');
    add(thursday.w,thursday.d,transferred);
    const ids=new Set(transferred.map(u=>u.id));
    thursday.w.dec02ByDate[thursday.d]=[...transferred,...thursday.w.dec02ByDate[thursday.d].filter(u=>!ids.has(u.id))];
    thursday.w.dec09Transferred=transferred.map(u=>u.id);
-   if(transferred.length!==1)console.warn('Fechamento 09/12: divergência entre pendência única relatada e programação reconstituída',transferred.map(u=>u.code));
+   if(transferred.length)console.info('Fechamento 10/12: estudos pendentes transferidos para 11/12',transferred.map(u=>u.code));
   }
   if(ri!==originalR.length||qi!==originalQ.length||aGroups.flat().length!==originalA.length)throw Error('Redistribuição diária global incompleta.');
  }else if(future.length){
@@ -6683,8 +6684,46 @@ function importDec09Report(){
  if(conflicts.length)console.warn('Fechamento 09/12: conflitos preservados para auditoria',conflicts);
 }
 
+
+function importDec10Report(){
+ const day='2026-12-10',origin='fechamento-2026-12-10',rows=[["A-083","D+7","ChatGPT",7,12,2,0,0,"Seguro","Dispensável","Breve","Seguro","Ciclo encerrado; D+30 não recomendada."],["A-087","D+7","ChatGPT",8,24,0,0,0,"Seguro","Dispensável","Breve","Seguro","Ciclo encerrado; D+30 não recomendada."],["A-079","D+7","ChatGPT",3,7,0,0,1,"Parcial","Pontual","Normal","Seguro","Art. 278 §4º; ciclo encerrado."],["A-010","D+1","ChatGPT",21,20,5,6,1,"Fraco","Pontual intensificado","Aprofundada","Parcial","FLAC, quantização, FFT/DFT, mel, Nyquist e log-mel; D+7 obrigatória 16/12.",18],["A-015","D+1","ChatGPT",11,18,1,1,0,"Seguro","Pontual","Breve","Seguro","Normalização versus ITN; D+7 obrigatória 16/12.",3],["A-085","D+7","ChatGPT",17,25,3,2,4,"Parcial","Pontual","Aprofundada","Parcial","D+30 facultativa recomendada, 12 específicas.",12],["A-108","Estudo inicial","ChatGPT",14,30,1,1,2,"Seguro","Pontual","Normal","Seguro","Arts. 109 e 112; D+7 17/12, 9 específicas.",9],["A-105","Estudo inicial","ChatGPT",22,34,2,0,0,"Seguro","Pontual","Breve","Seguro","D+7 17/12."],["A-020","Estudo inicial","ChatGPT",33,26,5,1,2,"Seguro","Pontual","Breve","Seguro","Pontuação, alucinações e esforço de revisão; D+1 11/12 e D+7 17/12.",9],["A-104","Estudo inicial","ChatGPT",21,22,2,0,4,"Parcial","Pontual","Normal","Parcial","D+7 17/12, 12 específicas.",12],["A-107","Estudo inicial","ChatGPT",20,32,0,4,0,"Parcial","Pontual","Normal","Seguro","Impessoalidade, objeto indireto, reflexivo e passiva sintética; D+7 17/12.",12],["A-111","Estudo inicial","ChatGPT",20,46,8,1,3,"Seguro","Pontual","Normal","Seguro","Mudança de sede, plebiscito, radiodifusão; D+7 17/12.",12],["A-112","Estudo inicial","ChatGPT",25,30,3,2,8,"Fraco","Extraordinário","Aprofundada","Parcial","7 itens RISF excluídos; D+1 11/12, 30 específicas; D+7 condicionada.",30,7],["A-076","D+7","ChatGPT",15,21,4,0,1,"Seguro","Pontual","Normal","Seguro","LP/LING 24 + 25 aglutinados; ciclo encerrado."],["A-081","D+7","ChatGPT",16,15,2,2,2,"Parcial","Pontual","Normal","Seguro","LP/LING 26 + 27 aglutinados; Q16 anulada; D+30 facultativa recomendada.",12,1],["A-027","Estudo inicial","ChatGPT",38,28,5,1,2,"Parcial","Pontual","Normal","Parcial","Perplexidade e verossimilhança/posterior/prior; D+1 11/12 normal, D+7 obrigatória.",9],["Q-114","D+7","TEC",null,10,0,0,2,"Parcial em recuperação","Pontual prioritário","Normal",null,"Segurança reconstruída; D+30 facultativa condicionada à prioridade."],["Q-131","Estudo inicial","TEC",null,8,0,0,1,"Parcial favorável","Pontual","Normal",null,"Segurança reconstruída; meta TEC cadastrada 90%, D+1 11/12."],["Q-112","D+7","TEC",null,3,0,0,0,"Parcial em consolidação","Dispensável","Normal",null,"Segurança reconstruída."],["Q-113","D+7","TEC",null,11,0,0,1,"Parcial avançado","Pontual","Normal",null,"Segurança reconstruída."],["Q-122","Não informada","TEC",null,1,0,0,0,"Parcial em consolidação","Pontual","Normal",null,"Contato adicional; etapa não recuperada. Segurança reconstruída."],["Q-127","D+1","TEC",null,3,0,0,0,"Parcial em recuperação","Pontual","Normal",null,"Segurança reconstruída; ciclo encerrável."],["Q-134","Estudo inicial","TEC",null,12,0,0,1,"Parcial favorável","Pontual","Normal",null,"Segurança reconstruída; D+7 17/12."],["C-LP-LING-026","Estudo inicial","TEC",null,17,0,0,3,"Parcial","Pontual","Normal",null,"Segurança reconstruída; meta TEC 90%, D+1 11/12."],["C-LP-LING-027","Estudo inicial","TEC",null,1,0,0,0,"Parcial provisório","Dispensável","Normal",null,"Segurança reconstruída; D+7 17/12."],["C-RCCN-004","Estudo inicial","TEC",null,5,0,0,0,"Parcial provisório","Dispensável","Normal",null,"Segurança reconstruída; D+7 17/12."]];
+ let changed=false;
+ const set=(o,fields)=>{for(const [k,v] of Object.entries(fields))if(v!==undefined&&JSON.stringify(o[k])!==JSON.stringify(v)){o[k]=v;changed=true;}};
+ const clean=(o,keys)=>{for(const k of keys)if(Object.prototype.hasOwnProperty.call(o,k)){delete o[k];changed=true;}};
+ for(const [id,stage,source,minutes,cs,cu,ws,wu,teacherDomain,reinforcement,depth,selfAssessment,notes,minSpecificQuestions=0,invalidatedQuestions=0] of rows){
+  const u=planById.get(id);if(!u)throw Error('Fechamento 10/12: tópico ausente '+id);
+  const topic=u.code+' — '+u.title,initial=stage==='Estudo inicial',unknown=stage==='Não informada';
+  const same=x=>!x.resetForRedo&&(x.planId===id||(!x.planId&&x.subject===u.subject&&topicKey(x)===topicKey({subject:u.subject,topic})));
+  const matching=studyData.attempts.filter(x=>same(x)&&x.date===day&&(x.source===source||(!x.source&&x.platforms?.[source]))&&(x.stage===stage||(!x.stage&&!unknown&&(initial?!stageForContact(x.contact):stageForContact(x.contact)===stage))));
+  const done=studyData.studies.filter(x=>same(x)&&x.status==='Concluído');
+  let study=done.find(x=>x.date===day)||done[0];
+  if(initial&&!done.some(x=>x.date!==day)){
+   if(!study){study=studyData.studies.find(x=>same(x)&&x.status!=='Concluído');if(!study){study={id:'central-20261210-'+id.toLowerCase()+'-initial'};studyData.studies.push(study);changed=true;}}
+   set(study,{planId:id,subject:u.subject,topic,activity:u.flow==='A'?'Aprofundamento':u.flow==='Q'?'Questões':'Complementação (TEC)',status:'Concluído',date:day,durationMinutes:minutes,reportId:origin,recordOrigin:origin,completionConfirmed:true,effectiveDateConfirmed:true});
+  }
+  let a=matching[0];
+  if(!a){a={id:'central-20261210-'+id.toLowerCase()+'-'+(initial?'initial':unknown?'unknown':stage.replace('+','').toLowerCase())+'-attempt'};studyData.attempts.push(a);changed=true;}
+  const total=cs+cu+ws+wu,contact=unknown?'Modalidade não informada':source==='TEC'?(initial?'1º contato':stage==='D+1'?'2º contato':'3º contato'):(initial?'Estudo inicial':'Revisão '+stage);
+  set(a,{planId:id,studyId:study?.id||a.studyId||null,subject:u.subject,topic,stage,source,contact,date:day,durationMinutes:minutes,cs,cu,ws,wu,correctOther:0,wrongOther:0,questionsAnswered:total+invalidatedQuestions,questionsPresented:total+invalidatedQuestions,invalidatedQuestions,unansweredQuestions:0,domain:operationalDomainFromCounts(cs+cu,total,null),teacherDomain,reinforcement,nextReviewDepth:depth,selfAssessment,pedagogicalNotes:notes,minSpecificQuestions,reportId:origin,recordOrigin:origin,completionConfirmed:true,effectiveDateConfirmed:true,...(source==='ChatGPT'?{completionStatus:'Concluída',correctedErrors:ws+wu,insecureCorrectStudied:cu,withoutConsultation:true}:{confidenceReconstructed:true,nextTecIntensity:depth})});
+  if(matching.length>1){const duplicates=new Set(matching.slice(1));studyData.attempts=studyData.attempts.filter(x=>!duplicates.has(x));changed=true;}
+  if(!initial&&!unknown){
+   const rr=studyData.reviews.filter(x=>same(x)&&x.stage===stage);
+   let rev=rr.find(x=>x.status==='Realizada'&&x.doneDate===day)||rr.find(x=>!x.doneDate&&x.status!=='Realizada'&&!reviewIsSkipped(x))||rr.find(x=>!x.doneDate&&x.status!=='Realizada');
+   if(!rev){rev={id:'central-20261210-'+id.toLowerCase()+'-'+stage.replace('+','').toLowerCase()+'-review'};studyData.reviews.push(rev);changed=true;}
+   const nominal=study?.date?nextPermittedReviewDate(shiftReviewDate(study.date,stage==='D+1'?1:7)):null;
+   set(rev,{planId:id,studyId:study?.id||rev.studyId||id,subject:u.subject,topic,stage,status:'Realizada',plannedDate:rev.plannedDate||nominal||day,doneDate:day,contact,source,durationMinutes:minutes,completionConfirmed:true,effectiveDateConfirmed:true,reportId:origin,recordOrigin:origin,documentaryNotes:notes});
+   clean(rev,['skipped','adaptiveSkip','manualD1Reactivated','skippedAt','skippedReason','adaptiveOptional','proposed','wasNotPerformed','notPerformedDate','notPerformedReason','closedNoFurtherTecReviews']);
+  }
+ }
+ // Resultado agregado: não vincular artificialmente a nenhum dos dois tópicos.
+ let aggregate=studyData.attempts.find(x=>x.id==='central-20261210-da78-79-aggregate');
+ if(!aggregate){aggregate={id:'central-20261210-da78-79-aggregate'};studyData.attempts.push(aggregate);changed=true;}
+ set(aggregate,{planId:null,studyId:null,subject:'DA',topic:'DA 78 + 79 — resultado agregado',stage:'Estudo inicial (agregado)',source:'TEC',contact:'Resultado agregado',date:day,durationMinutes:null,cs:8,cu:0,ws:0,wu:1,correctOther:0,wrongOther:0,questionsAnswered:9,questionsPresented:9,reportId:origin,recordOrigin:origin,confidenceReconstructed:true,pedagogicalNotes:'9 questões, 8 acertos; distribuição, domínio e conclusão individuais não aferíveis.'});
+ if(changed)writeData();
+}
+
 function replanNov30Pending(){
- const days=['2026-12-10'],cutoff='2026-12-09';
+ const days=['2026-12-11'],cutoff='2026-12-10';
  let changed=false;
  const pending=r=>!r.resetForRedo&&!r.doneDate&&r.status!=='Realizada'&&['D+1','D+7'].includes(r.stage)&&reviewIsRequired(r);
  for(const r of studyData.reviews){
@@ -6694,7 +6733,7 @@ function replanNov30Pending(){
  }
  const due=studyData.reviews.filter(r=>pending(r)&&r.plannedDate&&r.plannedDate<=cutoff);
  const loads=days.map(d=>studyData.reviews.filter(r=>pending(r)&&r.plannedDate===d).length);
- const move=(r,i)=>{if(!r.originalPlannedDate)r.originalPlannedDate=r.plannedDate;r.plannedDate=days[i];r.rescheduledReason='Fechamento 09/12: revisão pendente transferida para 10/12, preservada data-base.';loads[i]++;changed=true;};
+ const move=(r,i)=>{if(!r.originalPlannedDate)r.originalPlannedDate=r.plannedDate;r.plannedDate=days[i];r.rescheduledReason='Fechamento 10/12: revisão pendente transferida para 11/12, preservada data-base.';loads[i]++;changed=true;};
  for(const r of due.filter(r=>r.stage==='D+1'))move(r,0);
  for(const r of due.filter(r=>r.stage==='D+7').sort((a,b)=>a.plannedDate.localeCompare(b.plannedDate)||String(a.planId||a.id).localeCompare(String(b.planId||b.id))))move(r,loads.indexOf(Math.min(...loads)));
  const candidates=planUnits.filter(u=>u.flow==='C').map(u=>({u,g:complementGate(u)})).filter(({g})=>g.scheduled&&g.scheduled<=cutoff&&['Liberado','Em andamento'].includes(g.status)).sort((a,b)=>(integratedSequenceOrder.get(a.u.id)??a.u.order)-(integratedSequenceOrder.get(b.u.id)??b.u.order)||a.u.id.localeCompare(b.u.id));
@@ -6706,7 +6745,7 @@ function replanNov30Pending(){
   let row=studyData.studies.find(x=>x.planId===u.id&&!x.resetForRedo&&x.status!=='Concluído'&&x.plannedDate)||studyData.studies.find(x=>x.planId===u.id&&!x.resetForRedo&&x.status!=='Concluído');
   if(!row){row={id:'central-20261130-replan-'+u.id.toLowerCase(),planId:u.id,subject:u.subject,topic:u.code+' — '+u.title,activity:'Complementação (TEC)',status:'Planejado',recordOrigin:'Reprogramação da Semana 6'};studyData.studies.push(row);}
   if(!row.originalPlannedDate)row.originalPlannedDate=row.plannedDate||g.scheduled;
-  row.plannedDate=days[index];row.rescheduledReason='Fechamento 09/12: complementação pendente transferida para 10/12.';changed=true;
+  row.plannedDate=days[index];row.rescheduledReason='Fechamento 10/12: complementação pendente transferida para 11/12.';changed=true;
  }
  if(changed)writeData();
 }
@@ -6720,6 +6759,7 @@ importDec01Report();
  restartRfiaCycle();
  importDec08Report();
  importDec09Report();
+ importDec10Report();
 reconcileStudyRevisions();
 replanNov30Pending();
 rebuildWeeklyPlan();
@@ -6745,6 +6785,7 @@ window.centralStudySyncApply=function(data){
  restartRfiaCycle();
  importDec08Report();
  importDec09Report();
+ importDec10Report();
  reconcileStudyRevisions();
  replanNov30Pending();
  rebuildWeeklyPlan();
