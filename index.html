@@ -1138,7 +1138,7 @@ function ensureScheduledReviews(study){
     ['Programada','Pendente','Facultativa'].includes(r.status)&&!r.closedNoFurtherTecReviews&&!reviewIsSkipped(r));
   const reportNov30=study.date==='2026-11-30'&&study.reportId==='fechamento-2026-11-30';
   const reportDec01=study.date==='2026-12-01'&&study.reportId==='fechamento-2026-12-01';
-  if(plannedDate<todayISO()&&!replacingOutstandingD1&&!openTecCycle&&!reportNov30&&!reportDec01&&study.reportId!=='fechamento-2026-12-02'&&study.reportId!=='fechamento-2026-12-03'&&study.reportId!=='fechamento-2026-12-04'&&study.reportId!=='fechamento-2026-12-07'&&study.reportId!=='fechamento-2026-12-08'&&study.reportId!=='fechamento-2026-12-09'&&study.reportId!=='fechamento-2026-12-10'&&study.reportId!=='fechamento-2026-12-11'&&study.reportId!=='fechamento-2026-12-13'&&!fixedRequired)continue;
+  if(plannedDate<todayISO()&&!replacingOutstandingD1&&!openTecCycle&&!reportNov30&&!reportDec01&&study.reportId!=='fechamento-2026-12-02'&&study.reportId!=='fechamento-2026-12-03'&&study.reportId!=='fechamento-2026-12-04'&&study.reportId!=='fechamento-2026-12-07'&&study.reportId!=='fechamento-2026-12-08'&&study.reportId!=='fechamento-2026-12-09'&&study.reportId!=='fechamento-2026-12-10'&&study.reportId!=='fechamento-2026-12-11'&&study.reportId!=='fechamento-2026-12-13'&&study.reportId!=='fechamento-2026-12-14'&&!fixedRequired)continue;
   studyData.reviews.push({
    id:freshId(),studyId:study.id,planId:study.planId,subject:study.subject,topic:study.topic,
    stage,status:'Programada',plannedDate,doneDate:'',autoScheduled:true,
@@ -2305,43 +2305,46 @@ function reallocateDec02Weeks(weeks,last){
  const add=(w,date,units)=>{w.units.push(...units);(w.dec02ByDate[date]||(w.dec02ByDate[date]=[])).push(...units);};
 
 
- // Retificação de 13/12: metas semanais equânimes; residuais somente na semana final.
- const floor=todayISO()>'2026-12-14'?todayISO():'2026-12-14';
- const available=active.map(w=>({w,days:plannedStudyDates(w.start,w.end).filter(d=>d>=floor&&d<='2027-01-08'&&d!=='2026-12-20'&&!decemberRestDay(d))})).filter(x=>x.days.length);
- if(available.length){
-  // Cotas iguais por semana completa, e por fração de semana quando já iniciada.
-  const weights=available.map(({w,days})=>days.length/plannedStudyDates(w.start,w.end).filter(d=>d>='2026-12-14'&&d<='2027-01-08'&&d!=='2026-12-20'&&!decemberRestDay(d)).length);
-  function equalWeighted(n,weights,base=weights.map(()=>0),tie=base){
-   const counts=weights.map(()=>0);
-   for(let k=0;k<n;k++){
-    let best=0;
-    for(let i=1;i<weights.length;i++){
-     const a=(base[i]+counts[i]+.5)/weights[i],b=(base[best]+counts[best]+.5)/weights[best];
-     if(a<b-1e-9||(Math.abs(a-b)<1e-9&&(tie[i]+counts[i])/weights[i]<(tie[best]+counts[best])/weights[best]))best=i;
-    }
-    counts[best]++;
-   }
+
+ // Divisão aprovada em 14/12: 8 A + 4 Q de base, sobras somente nas semanas 10 e 11.
+ const floor=todayISO()>'2026-12-15'?todayISO():'2026-12-15';
+ const approved=[["2026-12-15",8,4],["2026-12-16",8,4],["2026-12-17",8,4],["2026-12-18",8,4],["2026-12-21",8,4],["2026-12-22",8,4],["2026-12-23",8,4],["2026-12-24",8,4],["2026-12-25",8,4],["2026-12-27",9,4],["2026-12-28",8,5],["2026-12-29",9,4],["2026-12-30",8,4],["2026-12-31",9,4],["2027-01-01",8,4],["2027-01-03",9,4],["2027-01-04",8,5],["2027-01-05",9,4],["2027-01-06",8,5],["2027-01-07",9,4],["2027-01-08",8,4]];
+ const slots=approved.filter(([d])=>d>=floor&&!decemberRestDay(d)).map(([d,a,q])=>({d,a,q,w:active.find(w=>dateBetween(d,w.start,w.end))})).filter(x=>x.w);
+ if(slots.length){
+  const rebalance=(key,total)=>{
+   const counts=slots.map(x=>x[key]);let diff=total-counts.reduce((a,b)=>a+b,0);
+   const late=slots.map((x,i)=>i).filter(i=>slots[i].d>='2026-12-27');
+   const order=late.length?late:slots.map((x,i)=>i);
+   while(diff>0){const k=order.reduce((a,b)=>counts[b]<counts[a]?b:a,order[0]);counts[k]++;diff--;}
+   while(diff<0){const possible=[...order,...slots.map((x,i)=>i)].filter(i=>counts[i]>0);if(!possible.length)throw Error('Cota negativa');const k=possible.reduce((a,b)=>counts[b]>counts[a]?b:a,possible[0]);counts[k]--;diff++;}
    return counts;
+  };
+  const aCounts=rebalance('a',rfia.length+other.length),qCounts=rebalance('q',q.length);
+  // Alocar RFIA em ordem, mantendo os pares pedagógicos no mesmo dia e as cotas A exatas.
+  const groups=groupsOf(other),prefix=[0];for(const g of groups)prefix.push(prefix.at(-1)+g.length);
+  const rfiaTarget=balancedCounts(rfia.length,slots.map(()=>0));
+  const memo=new Map();
+  function solve(i,gi,ri){
+   if(i===slots.length)return gi===groups.length&&ri===rfia.length?{cost:0,path:[]}:null;
+   const key=i+':'+gi+':'+ri;if(memo.has(key))return memo.get(key);
+   let best=null;
+   for(let j=gi;j<=groups.length;j++){
+    const n=prefix[j]-prefix[gi];if(n>aCounts[i])break;
+    const take=aCounts[i]-n;
+    if(ri+take>rfia.length)continue;
+    if(i===0&&slots[i].d==='2026-12-15'&&rfia[0]?.id==='A-044'&&take===0)continue;
+    const next=solve(i+1,j,ri+take);if(!next)continue;
+    const cost=next.cost+Math.abs(take-rfiaTarget[i])*10+Math.max(0,take-2)*4;
+    if(!best||cost<best.cost)best={cost,path:[{j,take},...next.path]};
+   }
+   memo.set(key,best);return best;
   }
-  const rTargets=equalWeighted(rfia.length,weights);
-  const aTargets=equalWeighted(other.length,weights,rTargets);
-  const aWeeks=assignGroups(groupsOf(other),aTargets);
-  const qTargets=equalWeighted(q.length,weights,weights.map(()=>0),aWeeks.map((g,i)=>g.length+rTargets[i]));
-  let ri=0,qi=0;
-  available.forEach(({w,days},i)=>{
-   const R=rfia.slice(ri,ri+rTargets[i]),Q=q.slice(qi,qi+qTargets[i]),A=aWeeks[i];
-   ri+=R.length;qi+=Q.length;
-   const z=days.map(()=>0),rCounts=balancedCounts(R.length,z),aCounts=balancedCounts(A.length,rCounts);
-   const aGroups=assignGroups(groupsOf(A),aCounts),qCounts=balancedCounts(Q.length,z,aGroups.map((g,j)=>g.length+rCounts[j]));
-   let rj=0,qj=0;
-   days.forEach((d,j)=>{add(w,d,[...aGroups[j],...R.slice(rj,rj+rCounts[j]),...Q.slice(qj,qj+qCounts[j])]);rj+=rCounts[j];qj+=qCounts[j];});
-   if(rj!==R.length||qj!==Q.length||aGroups.flat().length!==A.length)throw Error('Distribuição diária incompleta');
-  });
-  if(ri!==rfia.length||qi!==q.length||aWeeks.flat().length!==other.length)throw Error('Distribuição semanal incompleta');
- }else if(remaining.length){
-  // Saldo não residual vencido continua identificável sem invadir a semana final.
-  weeks[10].units.push(...remaining);
- }
+  const allocation=solve(0,0,0);
+  if(!allocation)throw Error('Cotas incompatíveis com os pares pedagógicos');
+  let gi=0,ri=0,qi=0;
+  slots.forEach(({w,d},i)=>{const {j,take}=allocation.path[i];add(w,d,[...groups.slice(gi,j).flat(),...rfia.slice(ri,ri+take),...q.slice(qi,qi+qCounts[i])]);gi=j;ri+=take;qi+=qCounts[i];});
+  if(ri!==rfia.length||qi!==q.length||gi!==groups.length)throw Error('Divisão diária incompleta');
+ }else if(remaining.length){weeks[10].units.push(...remaining);}
  const finalDays=plannedStudyDates(final.start,final.end).filter(d=>d>=floor&&d>='2027-01-10'&&d<='2027-01-15');
  if(finalDays.length){
   const finalTargets=balancedCounts(res.length,finalDays.map(()=>0)),groups=assignGroups(groupsOf(res),finalTargets);
@@ -3901,9 +3904,9 @@ function renderWeeklyWorkspace(){
  }).join('');
  const history=weeklyHistoricalComparison(d),historicalDone=history.done,historicalIdeal=history.ideal;
  return weeklySnapshot()+
- '<p class="weekly-pause">Domingo 22/11 e segunda 23/11 aparecem na Semana 5 com 0 A + 0 Q, reservados para atividades atrasadas. Semana 5 encerrada em 27/11: preserva a execução efetiva. Os tópicos residuais permanecem na Semana 12, de 10 a 15/01, junto às revisões finais. Saldo não residual A/Q redistribuído entre as Semanas 6–11; as metas TEC continuam independentes; 29/11 sem estudo; Semana 6 encerrada em 04/12; saldo não concluído redistribuído nas semanas 7–11; revisões pendentes até 07/12 transferidas para 08/12. Semanas 8–11: 22 dias elegíveis a partir de 14/12 (5, 5, 6 e 6); domingos regulares a partir de 13/12. Sábados livres. De 10 a 15/01, revisões finais e residuais; 20/12 somente revisões. A distribuição futura é provisória e poderá ser recalculada após cada encerramento semanal, mantendo o histórico e a sequência pedagógica. As complementações TEC possuem liberação própria. Clique no número de uma semana para consultar seus tópicos e use o Cronograma de estudos do dia para selecionar qualquer data das semanas restantes.</p>'+
+ '<p class="weekly-pause">Domingo 22/11 e segunda 23/11 aparecem na Semana 5 com 0 A + 0 Q, reservados para atividades atrasadas. Semana 5 encerrada em 27/11: preserva a execução efetiva. Os tópicos residuais permanecem na Semana 12, de 10 a 15/01, junto às revisões finais. Saldo não residual A/Q redistribuído entre as Semanas 6–11; as metas TEC continuam independentes; 29/11 sem estudo; Semana 6 encerrada em 04/12; saldo não concluído redistribuído nas semanas 7–11; revisões pendentes até 07/12 transferidas para 08/12. Semanas 8–11: 21 dias elegíveis a partir de 15/12 (4, 5, 6 e 6); domingos regulares a partir de 13/12. Sábados livres. De 10 a 15/01, revisões finais e residuais; 20/12 somente revisões. A distribuição futura é provisória e poderá ser recalculada após cada encerramento semanal, mantendo o histórico e a sequência pedagógica. As complementações TEC possuem liberação própria. Clique no número de uma semana para consultar seus tópicos e use o Cronograma de estudos do dia para selecionar qualquer data das semanas restantes.</p>'+
  '<div class="weekly-kpi">'+metricCard('Ideal histórico A/Q/C — Até semana atual (Semana '+history.weekNumber+')',historicalIdeal)+metricCard('Realizado histórico A/Q/C — Até semana atual (Semana '+history.weekNumber+')',historicalDone)+metricCard('Diferença histórica A/Q/C',(historicalDone-historicalIdeal>0?'+':'')+(historicalDone-historicalIdeal))+metricCard('Total de Aprofundamento',A.length)+metricCard('Total de Questões',Q.length)+metricCard('Complementação cadastrada',C.length)+'</div>'+
- panel('Metas semanais — Previsto × Realizado','Saldo A e Q dividido equitativamente entre os dias disponíveis das Semanas 7–11. Fechamento de 13/12: saldo não residual repartido em metas semanais equânimes e cotas diárias equilibradas entre 14/12 e 08/01; residuais de 10 a 15/01; 20/12 somente revisões. Metas semanais são a soma das cotas diárias; estudos concluídos permanecem nas datas efetivas. Domingos regulares, exceto 20/12 (somente revisões); sábados livres. Semana 12 (10–16/01): Revisão final e tópicos residuais de 10 a 15/01; 16/01 livre. O saldo compara o ideal histórico ao realizado.','<div class="platform-scroll"><table class="platform-table weekly-table"><thead><tr><th>Semana</th><th>Período</th><th>Dias de estudo</th><th>Meta A</th><th>Feito A</th><th>Meta Q</th><th>Feito Q</th><th>Meta C</th><th>Feito C</th><th>Meta Total</th><th>Feito Total</th><th>Pendentes</th><th>Ideal histórico A/Q/C</th><th>Saldo A/Q/C</th><th>Situação</th></tr></thead><tbody>'+rows+'</tbody></table></div>')+
+ panel('Metas semanais — Previsto × Realizado','Saldo A e Q dividido equitativamente entre os dias disponíveis das Semanas 7–11. Fechamento de 14/12: cota-base de 8 A + 4 Q por dia, com sobras exclusivamente nas Semanas 10 e 11, de 15/12 a 08/01; residuais de 10 a 15/01; 20/12 somente revisões. Metas semanais são a soma das cotas diárias; estudos concluídos permanecem nas datas efetivas. Domingos regulares, exceto 20/12 (somente revisões); sábados livres. Semana 12 (10–16/01): Revisão final e tópicos residuais de 10 a 15/01; 16/01 livre. O saldo compara o ideal histórico ao realizado.','<div class="platform-scroll"><table class="platform-table weekly-table"><thead><tr><th>Semana</th><th>Período</th><th>Dias de estudo</th><th>Meta A</th><th>Feito A</th><th>Meta Q</th><th>Feito Q</th><th>Meta C</th><th>Feito C</th><th>Meta Total</th><th>Feito Total</th><th>Pendentes</th><th>Ideal histórico A/Q/C</th><th>Saldo A/Q/C</th><th>Situação</th></tr></thead><tbody>'+rows+'</tbody></table></div>')+
  (selected?weeklySelectedDetails(d,selected):'<p class="weekly-note">Todas as semanas planejadas foram encerradas.</p>');
 }
 // Quadro por matéria: unidade cadastrada conta uma vez por ID; complemento TEC
@@ -4312,7 +4315,7 @@ function renderDailyStudyWorkspace(){
  const originalHistorical=date<today?dailyStudyAssignments(date).units:[];
  const historyPanel=originalHistorical.length?'<details class="history-original"><summary>Programação original desta data · '+originalHistorical.length+' tópico(s)</summary><div class="daily-topic-list">'+originalHistorical.map(u=>{const record=completed.get(u.id);return '<div class="daily-review-item" data-state="'+(record?'done':'pending')+'"><div><strong>'+escapeHtml(u.code)+'</strong><span>'+escapeHtml(u.title)+'</span><small>'+(record?'Concluído em '+dateBR(record.date):'Não concluído na programação original')+'</small></div></div>'}).join('')+'</div></details>':'';
  return (date==='2026-11-23'?renderNov23CloseoutCard():'')+weekChoices+'<div class="daily-controls"><label for="dailyDate">Data · Semana '+planWeek.number+'</label><button type="button" data-daily-step="-1">‹ Anterior</button><input type="date" id="dailyDate" min="'+availableWeeks[0].start+'" max="'+availableWeeks.at(-1).end+'" value="'+date+'"><button type="button" data-daily-step="1">Próximo ›</button><button type="button" data-daily-date="'+studyDays[0]+'">Início da semana</button></div>'+
- '<div class="daily-weekstrip">'+days+'</div><p class="daily-note">Cronograma detalhado das '+availableWeeks.length+' semanas restantes (Semanas '+availableWeeks[0].number+' a '+availableWeeks.at(-1).number+'). Na Semana '+planWeek.number+', a meta de '+weeklyGoal+' tópicos ('+planWeek.quotaA+' A + '+planWeek.quotaQ+' Q) é proporcional aos dias disponíveis e equilibrada entre os dias de estudo (domingos regulares a partir de 13/12; sábados livres; 07/12 encerrado), exceto a Semana 6: 29/11 sem estudo, Semana 6 encerrada em 04/12; saldo redistribuído proporcionalmente nas semanas 7–11; revisões pendentes até 07/12 transferidas para 08/12; estudos não residuais até 08/01, distribuídos em semanas equânimes e por dia; 20/12 somente revisões; Semana 12 reservada às revisões finais e residuais. Total diário conferido: '+scheduledWeekCount+'. As metas futuras podem ser recalculadas após o encerramento de cada semana, preservando os registros concluídos e a sequência pedagógica. Complementações TEC seguem liberação própria. RFIA tem D+1 e D+7 obrigatórias; nas demais disciplinas, a revisão principal é adaptativa. D+30 é facultativa. Sábados livres.</p>'+
+ '<div class="daily-weekstrip">'+days+'</div><p class="daily-note">Cronograma detalhado das '+availableWeeks.length+' semanas restantes (Semanas '+availableWeeks[0].number+' a '+availableWeeks.at(-1).number+'). Na Semana '+planWeek.number+', a meta de '+weeklyGoal+' tópicos ('+planWeek.quotaA+' A + '+planWeek.quotaQ+' Q) é proporcional aos dias disponíveis e equilibrada entre os dias de estudo (domingos regulares a partir de 13/12; sábados livres; 07/12 encerrado), exceto a Semana 6: 29/11 sem estudo, Semana 6 encerrada em 04/12; saldo redistribuído proporcionalmente nas semanas 7–11; revisões pendentes até 07/12 transferidas para 08/12; estudos não residuais até 08/01, divididos pelo número de dias, sobras nas Semanas 10 e 11; 20/12 somente revisões; Semana 12 reservada às revisões finais e residuais. Total diário conferido: '+scheduledWeekCount+'. As metas futuras podem ser recalculadas após o encerramento de cada semana, preservando os registros concluídos e a sequência pedagógica. Complementações TEC seguem liberação própria. RFIA tem D+1 e D+7 obrigatórias; nas demais disciplinas, a revisão principal é adaptativa. D+30 é facultativa. Sábados livres.</p>'+
  progressHeader+progress+nextMarkup+historyPanel+pendingActivitiesPanel(backlog)+'<div class="weekly-kpi">'+metricCard('Aprofundamentos do dia',A.length)+metricCard('Tópicos de Questões do dia',Q.length)+metricCard('Complementações do dia',displayedComplements.length)+metricCard('Revisões na agenda',revs.length)+metricCard('Pendências anteriores',carryCount)+metricCard('Tempo líquido',time.known?clockMinutes(time.minutes):'N/I')+metricCard('Meta de tempo','3h00 (TEC incluso)')+metricCard('Tempo programado',clockMinutes(budget.compulsory))+metricCard('Tempo livre estimado',clockMinutes(budget.remaining))+'</div>'+(budget.overload?'<p class="daily-note"><strong>Atenção:</strong> carga estimada superior a 3h líquidas em '+clockMinutes(budget.overload)+'. Ajuste prioridades sem marcar tarefas como realizadas.</p>':'')+
 
  '<div class="section-divider"><strong>1 · Revisões — realizar primeiro</strong></div>'+
@@ -6785,8 +6788,47 @@ function importDec13Report(){
 }
 
 
+function importDec14Report(){
+ const day='2026-12-14',origin='fechamento-2026-12-14',rows=[["A-110","D+1","ChatGPT",15,19,5,1,1,"Seguro","Pontual","Normal","Seguro","Ciclo obrigatório encerrado; D+7 dispensada; revisão final não recomendada; seis questões de manutenção não obrigatórias.",0],["A-113","Estudo inicial","ChatGPT",13,16,2,1,1,"Seguro","Pontual","Normal","Seguro","D+1 dispensada; D+7 21/12; oração absoluta e locuções complexas.",6],["A-117","Estudo inicial","ChatGPT",34,24,8,0,4,"Parcial","Pontual","Aprofundada","Seguro","D+1 dispensada; D+7 21/12; autonomia parcial na classificação de predicados.",12],["A-120","Estudo inicial","ChatGPT",12,22,3,1,0,"Seguro","Pontual","Breve","Seguro","D+1 dispensada; D+7 21/12; art. 116, caput: 30 dias versus sessões.",3],["A-119","Estudo inicial","ChatGPT",22,28,6,0,1,"Seguro","Pontual","Normal","Seguro","Q08 anulada por ambiguidade; D+1 dispensada; D+7 21/12; tema versus paciente.",3,1],["A-123","Estudo inicial","ChatGPT",16,30,6,0,2,"Seguro","Pontual","Normal","Seguro","D+1 dispensada; D+7 21/12; legitimidade e apoiamento para prioridade.",3],["A-114","Estudo inicial","ChatGPT",24,28,6,0,2,"Seguro","Pontual","Aprofundada","Seguro","Conclusão operacional confirmada; campo formal não preenchido; duplicata desconsiderada; D+7 21/12; parlamentarismo brasileiro e Mainwaring.",6],["A-032","Estudo inicial","ChatGPT",34,25,9,0,6,"Parcial","Pontual","Normal","Parcial","D+1 obrigatória 15/12, 18 específicas; D+7 obrigatória 21/12, profundidade a definir; autonomia parcial.",18],["A-122","Estudo inicial","ChatGPT",21,29,6,1,0,"Seguro","Pontual","Normal","Seguro","D+1 dispensada; D+7 21/12; complemento nominal e nominalização verbal.",3],["A-039","Estudo inicial","ChatGPT",31,27,7,0,2,"Parcial","Pontual","Normal","Seguro","D+1 obrigatória 15/12, 6 específicas; D+7 obrigatória 21/12, profundidade a definir; 9 atividades integrais e 7 parciais; compreensão autônoma parcial (CTC, HuBERT, streaming, RNN-T, XLS-R, quantização e blank).",6],["Q-143","Estudo inicial","TEC",5,13,5,0,1,"Parcial","Pontual prioritário","Normal","Seguro","D+7 21/12; seis respostas inseguras."],["Q-119","D+7","TEC",2,1,0,0,2,"Fraco provisório","Pontual prioritário","Aprofundada","Parcial","Ciclo encerrado; revisão final facultativa recomendada; amostra de três questões."],["Q-120","D+7","TEC",3,13,2,0,0,"Seguro","Pontual","Normal","Seguro","Ciclo encerrado; revisão final não recomendada."],["Q-142","Estudo inicial","TEC",8,26,4,0,4,"Parcial","Pontual","Normal","Parcial","D+1 se P1; D+7 se P2–P4; observar meta TEC cadastrada."],["Q-144","Estudo inicial","TEC",3,8,0,0,1,"Parcial","Pontual","Normal","Parcial","D+1 se P1; D+7 se P2–P4; observar meta TEC cadastrada."],["Q-145","Estudo inicial","TEC",4,13,3,0,1,"Parcial","Pontual","Normal","Seguro","D+7 21/12."],["Q-122","D+7","TEC",2,8,1,0,0,"Seguro","Pontual","Normal","Seguro","Ciclo encerrado; contato de 10/12 permanece com modalidade não informada."],["C-LP-LING-024","D+7","TEC",3,3,3,0,1,"Parcial","Pontual prioritário","Aprofundada","Parcial","Ciclo encerrado; revisão final recomendada apenas se P1; observar meta TEC cadastrada."],["Q-141","D+1","TEC",1,1,2,0,0,"Parcial","Pontual prioritário","Normal","Seguro","Ciclo encerrado; D+7 adicional dispensada; dois acertos inseguros."]];
+ let changed=false;
+ const set=(o,fields)=>{for(const [k,v] of Object.entries(fields))if(v!==undefined&&JSON.stringify(o[k])!==JSON.stringify(v)){o[k]=v;changed=true;}};
+ const clean=(o,keys)=>{for(const k of keys)if(Object.prototype.hasOwnProperty.call(o,k)){delete o[k];changed=true;}};
+ for(const [id,stage,source,minutes,cs,cu,ws,wu,teacherDomain,reinforcement,depth,selfAssessment,notes,minSpecificQuestions=0,invalidatedQuestions=0] of rows){
+  const u=planById.get(id);if(!u)throw Error('Fechamento 14/12: tópico ausente '+id);
+  const topic=u.code+' — '+u.title,initial=stage==='Estudo inicial',unknown=stage==='Não informada';
+  const same=x=>!x.resetForRedo&&(x.planId===id||(!x.planId&&x.subject===u.subject&&topicKey(x)===topicKey({subject:u.subject,topic})));
+  const matching=studyData.attempts.filter(x=>same(x)&&x.date===day&&(x.source===source||(!x.source&&x.platforms?.[source]))&&(x.stage===stage||(!x.stage&&!unknown&&(initial?!stageForContact(x.contact):stageForContact(x.contact)===stage))));
+  const done=studyData.studies.filter(x=>same(x)&&x.status==='Concluído');
+  let study=done.find(x=>x.date===day)||done[0];
+  if(initial&&!done.some(x=>x.date!==day)){
+   if(!study){study=studyData.studies.find(x=>same(x)&&x.status!=='Concluído');if(!study){study={id:'central-20261214-'+id.toLowerCase()+'-initial'};studyData.studies.push(study);changed=true;}}
+   set(study,{planId:id,subject:u.subject,topic,activity:u.flow==='A'?'Aprofundamento':u.flow==='Q'?'Questões':'Complementação (TEC)',status:'Concluído',date:day,durationMinutes:minutes,reportId:origin,recordOrigin:origin,completionConfirmed:true,effectiveDateConfirmed:true});
+  }
+  if(initial&&study)clean(study,['declaredWithoutMetrics','documentaryNotes','retifiedDec11']);
+  let a=matching[0];
+  if(!a){a={id:'central-20261214-'+id.toLowerCase()+'-'+(initial?'initial':unknown?'unknown':stage.replace('+','').toLowerCase())+'-attempt'};studyData.attempts.push(a);changed=true;}
+  const total=cs+cu+ws+wu,contact=unknown?'Segundo contato — modalidade não informada':source==='TEC'?(initial?'1º contato':stage==='D+1'?'2º contato':'3º contato'):(initial?'Estudo inicial':'Revisão '+stage);
+  set(a,{planId:id,studyId:study?.id||a.studyId||null,subject:u.subject,topic,stage,source,contact,date:day,durationMinutes:minutes,cs,cu,ws,wu,correctOther:0,wrongOther:0,questionsAnswered:total+invalidatedQuestions,questionsPresented:total+invalidatedQuestions,invalidatedQuestions,unansweredQuestions:0,domain:operationalDomainFromCounts(cs+cu,total,null),teacherDomain,reinforcement,nextReviewDepth:depth,selfAssessment,pedagogicalNotes:notes,minSpecificQuestions,reportId:origin,recordOrigin:origin,completionConfirmed:true,effectiveDateConfirmed:true,...(source==='ChatGPT'?{completionStatus:'Concluída',correctedErrors:ws+wu,insecureCorrectStudied:cu,withoutConsultation:true}:{confidenceReconstructed:false,nextTecIntensity:depth,...(unknown?{contactOrdinal:2,reviewModalityUnconfirmed:true}:{})})});
+  if(id==='A-039')set(a,{correctedErrors:2,insecureCorrectStudied:7,correctionsFullyUnderstood:0,correctionsPartiallyUnderstood:2,insecureCorrectFullyUnderstood:2,insecureCorrectPartiallyUnderstood:5,qualitativeActivitiesComplete:9,qualitativeActivitiesPartial:7});
+  if(matching.length>1){const duplicates=new Set(matching.slice(1));studyData.attempts=studyData.attempts.filter(x=>!duplicates.has(x));changed=true;}
+  if(!initial&&!unknown){
+   const rr=studyData.reviews.filter(x=>same(x)&&x.stage===stage);
+   let rev=rr.find(x=>x.status==='Realizada'&&x.doneDate===day)||rr.find(x=>!x.doneDate&&x.status!=='Realizada'&&!reviewIsSkipped(x))||rr.find(x=>!x.doneDate&&x.status!=='Realizada');
+   if(!rev){rev={id:'central-20261214-'+id.toLowerCase()+'-'+stage.replace('+','').toLowerCase()+'-review'};studyData.reviews.push(rev);changed=true;}
+   const nominal=study?.date?nextPermittedReviewDate(shiftReviewDate(study.date,stage==='D+1'?1:7)):null;
+   set(rev,{planId:id,studyId:study?.id||rev.studyId||id,subject:u.subject,topic,stage,status:'Realizada',plannedDate:rev.plannedDate||nominal||day,doneDate:day,contact,source,durationMinutes:minutes,completionConfirmed:true,effectiveDateConfirmed:true,reportId:origin,recordOrigin:origin,documentaryNotes:notes});
+   clean(rev,['retifiedDec11','manualRequired','skipped','adaptiveSkip','manualD1Reactivated','skippedAt','skippedReason','adaptiveOptional','proposed','wasNotPerformed','notPerformedDate','notPerformedReason','closedNoFurtherTecReviews']);
+  }
+ }
+
+
+
+ if(changed)writeData();
+}
+
+
 function replanDec13Complementations(){
- const floor=todayISO()>'2026-12-14'?todayISO():'2026-12-14';
+ const floor=todayISO()>'2026-12-15'?todayISO():'2026-12-15';
  const normal=[],final=[];for(let d=floor;d<='2027-01-15';d=shiftAgendaDate(d,1))if(new Date(d+'T12:00:00Z').getUTCDay()!==6&&d!=='2026-12-20'&&!decemberRestDay(d)){if(d<='2027-01-08')normal.push(d);else if(d>='2027-01-10')final.push(d);}
  const days=[...normal,...final];if(!days.length)return;
  const dates=new Map(studyWeeks.flatMap(w=>Object.entries(w.dec02ByDate||{}).flatMap(([d,us])=>us.map(u=>[u.id,d]))));
@@ -6819,7 +6861,7 @@ function replanDec13Complementations(){
 }
 
 function replanNov30Pending(){
- const days=['2026-12-14'],cutoff='2026-12-13';
+ const days=['2026-12-15'],cutoff='2026-12-14';
  let changed=false;
  const pending=r=>!r.resetForRedo&&!r.doneDate&&r.status!=='Realizada'&&['D+1','D+7'].includes(r.stage)&&reviewIsRequired(r);
  for(const r of studyData.reviews){
@@ -6829,7 +6871,7 @@ function replanNov30Pending(){
  }
  const due=studyData.reviews.filter(r=>pending(r)&&r.plannedDate&&r.plannedDate<=cutoff);
  const loads=days.map(d=>studyData.reviews.filter(r=>pending(r)&&r.plannedDate===d).length);
- const move=(r,i)=>{if(!r.originalPlannedDate)r.originalPlannedDate=r.plannedDate;r.plannedDate=days[i];r.rescheduledReason='Fechamento 13/12: revisão pendente transferida para 14/12, preservada data-base.';loads[i]++;changed=true;};
+ const move=(r,i)=>{if(!r.originalPlannedDate)r.originalPlannedDate=r.plannedDate;r.plannedDate=days[i];r.rescheduledReason='Fechamento 14/12: revisão pendente transferida para 15/12, preservada data-base.';loads[i]++;changed=true;};
  for(const r of due.filter(r=>r.stage==='D+1'))move(r,0);
  for(const r of due.filter(r=>r.stage==='D+7').sort((a,b)=>a.plannedDate.localeCompare(b.plannedDate)||String(a.planId||a.id).localeCompare(String(b.planId||b.id))))move(r,loads.indexOf(Math.min(...loads)));
  const candidates=planUnits.filter(u=>u.flow==='C').map(u=>({u,g:complementGate(u)})).filter(({g})=>g.scheduled&&g.scheduled<=cutoff&&['Liberado','Em andamento'].includes(g.status)).sort((a,b)=>(integratedSequenceOrder.get(a.u.id)??a.u.order)-(integratedSequenceOrder.get(b.u.id)??b.u.order)||a.u.id.localeCompare(b.u.id));
@@ -6841,7 +6883,7 @@ function replanNov30Pending(){
   let row=studyData.studies.find(x=>x.planId===u.id&&!x.resetForRedo&&x.status!=='Concluído'&&x.plannedDate)||studyData.studies.find(x=>x.planId===u.id&&!x.resetForRedo&&x.status!=='Concluído');
   if(!row){row={id:'central-20261130-replan-'+u.id.toLowerCase(),planId:u.id,subject:u.subject,topic:u.code+' — '+u.title,activity:'Complementação (TEC)',status:'Planejado',recordOrigin:'Reprogramação da Semana 6'};studyData.studies.push(row);}
   if(!row.originalPlannedDate)row.originalPlannedDate=row.plannedDate||g.scheduled;
-  row.plannedDate=days[index];row.rescheduledReason='Fechamento 13/12: complementação pendente transferida para 14/12.';changed=true;
+  row.plannedDate=days[index];row.rescheduledReason='Fechamento 14/12: complementação pendente transferida para 15/12.';changed=true;
  }
  if(changed)writeData();
 }
@@ -6858,6 +6900,7 @@ importDec01Report();
  importDec10Report();
  importDec11Report();
  importDec13Report();
+ importDec14Report();
 reconcileStudyRevisions();
 replanNov30Pending();
 rebuildWeeklyPlan();
@@ -6887,6 +6930,7 @@ window.centralStudySyncApply=function(data){
  importDec10Report();
  importDec11Report();
  importDec13Report();
+ importDec14Report();
  reconcileStudyRevisions();
  replanNov30Pending();
  rebuildWeeklyPlan();
