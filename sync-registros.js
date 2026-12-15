@@ -5,9 +5,11 @@
   // Os lançamentos são feitos pelo proprietário no Google Sheets (inclusive via ChatGPT).
   var SPREADSHEET_ID = "1kUDOgFBoYrtLISu6v1bxhVNCa4BmGeTf4OU4GeMJt5M";
   var STORAGE_KEY = "central-estudos-registros-v1";
-  var REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+  // Sincronização somente sob solicitação: evita reconstruções periódicas da interface.
   var running = false;
   var statusTimer = null;
+  var lastAppliedFingerprint = null;
+  var syncButton = null;
 
   function normalizeCode(value) {
     var found = String(value == null ? "" : value).trim().toUpperCase().match(/^([A-Z/]+)\s*0*(\d+)\b/);
@@ -85,7 +87,7 @@
       badge.id = "centralSheetSyncStatus";
       badge.setAttribute("role", "status");
       badge.setAttribute("aria-live", "polite");
-      badge.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:1000;max-width:300px;padding:8px 12px;border-radius:9px;font:12px/1.45 system-ui,sans-serif;box-shadow:0 3px 12px #0002;";
+      badge.style.cssText = "position:fixed;right:12px;bottom:52px;z-index:1000;max-width:300px;padding:8px 12px;border-radius:9px;font:12px/1.45 system-ui,sans-serif;box-shadow:0 3px 12px #0002;";
       document.body.appendChild(badge);
     }
     badge.style.background = warning ? "#fff4d5" : "#e0f4e9";
@@ -202,6 +204,7 @@
         data.attempts.push(attempt);
         changed = true;
       }
+      if (attempt.recordOrigin !== "google-sheets" && /^fechamento-2026-12-(10|11|13|14)$/.test(text(attempt.reportId))) { imported += 1; return; }
       setIfDifferent(attempt, "durationMinutes", minutes);
       Object.keys(scores).forEach(function (key) { setIfDifferent(attempt,key,scores[key]); });
       if (!attempt.planId) setIfDifferent(attempt, "planId", unit.id);
@@ -268,7 +271,7 @@
       var topic = unit.code + " — " + unit.title;
       var completed = data.reviews.some(function (r) {
         return !r.resetForRedo && r.status === "Realizada" && r.stage === stage &&
-          codeOf(r) === code && r.doneDate === when;
+          codeOf(r) === code;
       });
       if (completed) return;
       var review = data.reviews.find(function (r) {
@@ -296,7 +299,12 @@
 
   async function refresh() {
     if (running) return;
+    if ((typeof window.centralStudySyncCanApply === 'function' && !window.centralStudySyncCanApply()) || document.querySelector('dialog[open]')) {
+      showStatus('Conclua a edição antes de sincronizar.', true);
+      return;
+    }
     running = true;
+    if(syncButton){syncButton.disabled=true;syncButton.textContent='Sincronizando…';}
     try {
       var results = await Promise.all([fetchTab("Atividades"),fetchTab("Revisoes")]);
       // Não alterar a base durante preenchimento de formulário nem recarregar a página.
@@ -305,6 +313,8 @@
         showStatus("Sincronização adiada durante a edição.",false);
         return;
       }
+      var fingerprint = JSON.stringify(results);
+      if(fingerprint === lastAppliedFingerprint){showStatus('Planilha sem alterações desde a última sincronização.',false);return;}
       var output = mergeRows(results[0],results[1]);
       if (output.changed) {
         if (typeof window.centralStudySyncApply==="function") {
@@ -316,16 +326,30 @@
       } else {
         showStatus("Planilha sincronizada · " + output.imported + " atividades verificadas",false);
       }
+      lastAppliedFingerprint = fingerprint;
     } catch (error) {
       console.warn("[Central de Estudos] Sincronização não concluída:",error);
       showStatus("Sincronização pendente: libere a leitura da planilha Google.",true);
     } finally {
       running = false;
+      if(syncButton){syncButton.disabled=false;syncButton.textContent='Sincronizar planilha';}
     }
   }
 
-  // Verificação ao abrir o site e periodicamente. Sem alterações de código, sem deploy.
-  // Deixa a interface inicial renderizar antes da primeira consulta.
-  setTimeout(refresh,1200);
-  setInterval(refresh,REFRESH_INTERVAL_MS);
+  // Sem temporizador de atualização ou consulta automática ao abrir a página.
+  // Mantém os dados locais intactos até uma solicitação expressa do usuário.
+  function installSyncButton(){
+    if(document.getElementById('centralSheetSyncButton'))return;
+    syncButton=document.createElement('button');
+    syncButton.type='button';
+    syncButton.id='centralSheetSyncButton';
+    syncButton.textContent='Sincronizar planilha';
+    syncButton.title='Consultar o Google Sheets manualmente, sem recarregar a página';
+    syncButton.style.cssText='position:fixed;right:12px;bottom:12px;z-index:990;padding:8px 12px;border:1px solid #94a3b8;border-radius:8px;background:#fff;color:#243447;font:600 12px system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 8px #0002;';
+    syncButton.addEventListener('click',refresh);
+    document.body.appendChild(syncButton);
+  }
+  window.centralStudySyncRefresh=refresh;
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',installSyncButton,{once:true});
+  else installSyncButton();
 }());
