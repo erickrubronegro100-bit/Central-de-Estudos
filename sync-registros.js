@@ -204,7 +204,7 @@
         data.attempts.push(attempt);
         changed = true;
       }
-      if (attempt.recordOrigin !== "google-sheets" && /^fechamento-2026-12-(10|11|13|14|15)$/.test(text(attempt.reportId))) { imported += 1; return; }
+      if (attempt.recordOrigin !== "google-sheets" && /^fechamento-2026-12-(10|11|13|14|15|16)$/.test(text(attempt.reportId))) { imported += 1; return; }
       setIfDifferent(attempt, "durationMinutes", minutes);
       Object.keys(scores).forEach(function (key) { setIfDifferent(attempt,key,scores[key]); });
       if (!attempt.planId) setIfDifferent(attempt, "planId", unit.id);
