@@ -204,7 +204,7 @@
         data.attempts.push(attempt);
         changed = true;
       }
-      if (attempt.recordOrigin !== "google-sheets" && /^fechamento-2026-12-(10|11|13|14|15|16)$/.test(text(attempt.reportId))) { imported += 1; return; }
+      if (attempt.recordOrigin !== "google-sheets" && /^fechamento-2026-12-(10|11|13|14|15|16|17)$/.test(text(attempt.reportId))) { imported += 1; return; }
       setIfDifferent(attempt, "durationMinutes", minutes);
       Object.keys(scores).forEach(function (key) { setIfDifferent(attempt,key,scores[key]); });
       if (!attempt.planId) setIfDifferent(attempt, "planId", unit.id);
@@ -284,6 +284,9 @@
           stage:stage,status:"Programada",plannedDate:when,doneDate:"",
           recordOrigin:"google-sheets",reportId:text(row.origem_relatorio)};
         data.reviews.push(review); changed = true;
+      } else if (review.dec17TecCarry && when <= '2026-12-17') {
+        // Preservar o adiamento expresso de TEC para 18/12 contra a programação anterior.
+        return;
       } else if (review.awaitingFilterApproval) {
         // Não reprogramar revisão inviável sem autorização do estudante.
         return;
