@@ -173,6 +173,13 @@
       if (!/^(conclu[ií]d[oa]|realizad[oa])$/i.test(text(row.situacao))) return;
       var unit = locateUnit(code, source);
       if (!unit) { console.warn("Tópico da planilha ausente do planejamento", code); return; }
+      // Fechamento individual de 22/12 é autoritativo; CP 13 tem duas aplicações,
+      // uma histórica e uma vigente. Não recriar etapas ou substituir resultados via planilha.
+      if (day==="2026-12-22" && data.attempts.some(function(a){
+        return a.reportId==="fechamento-2026-12-22" && a.planId===unit.id &&
+          a.date===day && a.source===source && (stageName(a.stage)===stage ||
+          (unit.id==="A-124" && /^D\+7/i.test(stage)));
+      })) { imported += 1; return; }
       var topic = unit.code + " — " + unit.title;
       var minutes = numberOrZero(row.minutos);
       var scores = {cs:numberOrZero(row.as),cu:numberOrZero(row.ai),ws:numberOrZero(row.es),wu:numberOrZero(row.ei)};
@@ -204,7 +211,7 @@
         data.attempts.push(attempt);
         changed = true;
       }
-      if (attempt.recordOrigin !== "google-sheets" && /^fechamento-2026-12-(10|11|13|14|15|16|17|18|21)$/.test(text(attempt.reportId))) { imported += 1; return; }
+      if (attempt.recordOrigin !== "google-sheets" && /^fechamento-2026-12-(10|11|13|14|15|16|17|18|21|22)$/.test(text(attempt.reportId))) { imported += 1; return; }
       setIfDifferent(attempt, "durationMinutes", minutes);
       Object.keys(scores).forEach(function (key) { setIfDifferent(attempt,key,scores[key]); });
       if (!attempt.planId) setIfDifferent(attempt, "planId", unit.id);
@@ -284,7 +291,7 @@
           stage:stage,status:"Programada",plannedDate:when,doneDate:"",
           recordOrigin:"google-sheets",reportId:text(row.origem_relatorio)};
         data.reviews.push(review); changed = true;
-        } else if ((review.dec21CarriedFrom && when <= review.dec21CarriedFrom || review.sprintCapacityAdjusted && review.sprintCapacityEarliest && when <= review.sprintCapacityEarliest) && when !== review.plannedDate) {
+        } else if ((review.dec22CarriedFrom && when <= review.dec22CarriedFrom || review.dec21CarriedFrom && when <= review.dec21CarriedFrom || review.sprintCapacityAdjusted && review.sprintCapacityEarliest && when <= review.sprintCapacityEarliest) && when !== review.plannedDate) {
         // Preservar adiamentos expressos e balanceamento autorizado pela disponibilidade.
         return;
       } else if (review.dec20CarriedFrom && when <= review.dec20CarriedFrom && when !== review.plannedDate) {
