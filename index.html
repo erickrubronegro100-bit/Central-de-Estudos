@@ -597,13 +597,13 @@ dialog.viewer,.block-viewer{width:min(1040px,100vw);max-width:100vw;height:100dv
 .r23bar i{background:#168482}
 .r23bar i:nth-child(2){background:#4468ad}
 .r23bar i:nth-child(3){background:#cc802e}
-.r23bar i:last-child{background:var(--line)}
+.r23bar i:last-child:not(:only-child){background:var(--line)}
 .r23tags{display:flex;gap:6px 17px;flex-wrap:wrap;color:var(--muted);font-size:12px}
 .r23tags b{color:var(--text)}
 .r23tags span:before{display:inline-block;border-radius:50%;width:7px;height:7px;background:#168482;margin-right:6px;content:''}
 .r23tags span:nth-child(2):before{background:#4468ad}
 .r23tags span:nth-child(3):before{background:#cc802e}
-.r23tags span:last-child:before{background:var(--line)}
+.r23tags span:last-child:not(:only-child):before{background:var(--line)}
 .r23fold{border-top:1px solid var(--line);padding:10px 0 8px;overflow-wrap:anywhere}
 .r23fold:last-child{padding-bottom:0}
 .r23fold summary{cursor:pointer;font-size:13px;font-weight:650}
@@ -2865,7 +2865,7 @@ g('workspacePage').addEventListener('click',e=>{
  if(btn.dataset.pendencyId){const task=(studyData.pendencies||[]).find(p=>p.id===btn.dataset.pendencyId);if(task){task.done=!task.done;writeData();renderWorkspace(workspaceById[activeView]);refreshOverview()}return}
  if(btn.hasAttribute('data-daily-step')){
   const first=detailedStudyWeekIndex(studyWeeks);
-  const dates=first>=0?studyWeeks.slice(first).flatMap(w=>plannedStudyDates(w.start,w.end)):[];
+  const dates=first>=0?studyWeeks.slice(Math.min(8,first)).flatMap(w=>plannedStudyDates(w.start,w.end)):[];
   const selected=dates.indexOf(dailySelectedDate);
   const nextIndex=dates.findIndex(d=>d>=todayISO());
   const current=selected>=0?selected:Math.max(0,nextIndex);
@@ -2911,7 +2911,7 @@ g('workspacePage').addEventListener('change',e=>{
  if(e.target.id==='weeklySubjectFilter'){weeklySubjectFilter=e.target.value;renderWorkspace(workspaceById[activeView]);return}
  if(e.target.id==='dailyDate'){
   const first=detailedStudyWeekIndex(studyWeeks);
-  const dates=first>=0?studyWeeks.slice(first).flatMap(w=>plannedStudyDates(w.start,w.end)):[];
+  const dates=first>=0?studyWeeks.slice(Math.min(8,first)).flatMap(w=>plannedStudyDates(w.start,w.end)):[];
   dailySelectedDate=dates.find(d=>d>=(e.target.value||''))||dates.at(-1)||null;
   renderWorkspace(workspaceById[activeView]);return
  }
@@ -4413,6 +4413,7 @@ function montarControleReta(element){
   if(d>todayISO()||g>t){pf.querySelector('output').textContent=d>todayISO()?'Registre a partir de '+short(d)+'.':'O número de acertos excede a amostra.';return}
   db.tests[d]={total:t,good:g,action:p.action.value.trim()};persist();pilotView();
  };
+ if(dates.includes(dailySelectedDate||todayISO()))p.date.value=dailySelectedDate||todayISO();
  p.date.onchange=pilotView;pilotView();
  const rf=el('run'),r=rf.elements;let timer=0,interval=0,start=0;
  function keepTimer(){db.clock=timer||start?{timer,start,d:r.date.value}:null;persist()}
@@ -4448,6 +4449,7 @@ function montarControleReta(element){
   db.runs[d]={values,minutes:+r.minutes.value};db.clock=null;persist();runView();msg.textContent='Bateria registrada para '+short(d)+'.';
  };
  if(sessions[db.clock?.d])r.date.value=db.clock.d;
+ else if(sessions[dailySelectedDate||todayISO()])r.date.value=dailySelectedDate||todayISO();
  runView();
  if(db.clock&&sessions[db.clock.d]){
   timer=+db.clock.timer||0;start=+db.clock.start||0;
@@ -4609,13 +4611,13 @@ function renderDec22CloseoutCard(){
 function renderDailyStudyWorkspace(){
  const today=todayISO(),weekIndex=detailedStudyWeekIndex(studyWeeks);
  if(weekIndex<0)return '<p class="daily-note">Todas as semanas de estudo previstas foram encerradas; não há outra programação diária a liberar.</p>';
- const availableWeeks=studyWeeks.slice(weekIndex).filter(w=>plannedStudyDates(w.start,w.end).length);
+ const availableWeeks=studyWeeks.slice(Math.min(8,weekIndex)).filter(w=>plannedStudyDates(w.start,w.end).length);
  if(!availableWeeks.length)return '<p class="daily-note">Nenhum dia de estudo inicial previsto para as semanas restantes.</p>';
- const planWeek=availableWeeks.find(w=>plannedStudyDates(w.start,w.end).includes(dailySelectedDate))||availableWeeks.find(w=>plannedStudyDates(w.start,w.end).some(d=>d>=today))||availableWeeks[0];
+ const planWeek=availableWeeks.find(w=>plannedStudyDates(w.start,w.end).includes(dailySelectedDate))||availableWeeks.find(w=>plannedStudyDates(w.start,w.end).some(d=>d>=today))||availableWeeks.at(-1);
  const studyDays=plannedStudyDates(planWeek.start,planWeek.end);
  const date=studyDays.includes(dailySelectedDate)?dailySelectedDate:
   (studyDays.find(d=>d>=today)||studyDays[0]);
- const weekChoices='<div class="daily-weekstrip" role="group" aria-label="Semanas restantes do cronograma">'+availableWeeks.map(w=>
+ const weekChoices='<div class="daily-weekstrip" role="group" aria-label="Semanas do cronograma">'+availableWeeks.map(w=>
   '<button type="button" data-daily-week="'+w.index+'" aria-pressed="'+(w.index===planWeek.index)+'">Semana '+w.number+
   '<small>'+weekRange(w)+'</small><small>Meta: '+w.quotaA+' A + '+w.quotaQ+' Q ('+(w.quotaA+w.quotaQ)+')</small></button>').join('')+'</div>';
  const scheduledWeekCount=studyDays.reduce((sum,d)=>sum+dailyStudyAssignments(d).units.length,0);
@@ -4690,7 +4692,14 @@ function renderDailyStudyWorkspace(){
    planById.get(r.studyId)||findTopicUnit(r.subject,r.topic);
   return unit?.flow||null;
  };
- const revisionA=revs.filter(r=>revisionFlow(r)==='A');
+ const ordemRevisao23=r=>{
+  const primeira=date==='2026-12-23'?['RICD 60','RFIA 15','RFIA 16','RFIA 14']:date==='2026-12-24'?['RICD 57']:date==='2026-12-27'?['CP 14']:[];
+  const lugar=primeira.indexOf(planById.get(r.planId)?.code);
+  if(lugar>=0)return lugar;
+  if(r.stage==='D+30')return 100+(retaPlano.finais[date]||[]).indexOf(r.planId);
+  return r.stage==='D+1'?20:30;
+ };
+ const revisionA=revs.filter(r=>revisionFlow(r)==='A').sort((a,b)=>ordemRevisao23(a)-ordemRevisao23(b));
  const revisionQ=revs.filter(r=>revisionFlow(r)==='Q');
  const revisionC=revs.filter(r=>revisionFlow(r)==='C');
  const revisionOther=revs.filter(r=>!['A','Q','C'].includes(revisionFlow(r)));
@@ -4708,21 +4717,21 @@ function renderDailyStudyWorkspace(){
  const countStudiesDone=entries.filter(x=>completed.has(x.unit.id)).length;
  const actionableRevs=revs.filter(r=>r.status!=='Realizada'&&r.status!=='Não realizada'&&!r.closedNoFurtherTecReviews);
  const countPending=actionableRevs.length+entries.length-countStudiesDone+scheduled.length;
- const progressHeader='<div class="execution-summary" aria-label="Resumo da execução">'+
+ const progressHeader=(!revs.length&&!entries.length&&instrucoes23(date))?'': '<div class="execution-summary" aria-label="Resumo da execução">'+
   '<div class="execution-hero primary"><span class="kicker">Seu roteiro de estudo</span><strong>'+dateBR(date)+'</strong><small>Revisões primeiro. Aprofundamento antes do TEC.</small></div>'+
   '<div class="execution-hero"><span class="kicker">Revisões</span><strong>'+countRevsDone+'/'+(countRevsDone+actionableRevs.length)+'</strong><small>Realizadas / confirmadas na agenda</small></div>'+
   '<div class="execution-hero"><span class="kicker">Estudos iniciais</span><strong>'+countStudiesDone+'/'+entries.length+'</strong><small>Concluídos / programados</small></div>'+
   '<div class="execution-hero"><span class="kicker">Pendentes do dia</span><strong>'+countPending+'</strong><small>Sem atrasos, reforços e projeções</small></div></div>'+
-  '<div class="execution-flow" aria-label="Ordem de execução"><span class="step-active">1. Revisões · Aprofundamento</span><span class="flow-arrow">›</span><span>2. Revisões · Questões / TEC</span><span class="flow-arrow">›</span><span>3. Estudos · Aprofundamento</span><span class="flow-arrow">›</span><span>4. Estudos · Questões / TEC</span></div>';
+  '<div class="execution-flow" aria-label="Ordem de execução"><span class="step-active">1. Revisões · Aprofundamento</span><span class="flow-arrow">›</span><span>2. Revisões · Questões / TEC</span>'+(entries.length?'<span class="flow-arrow">›</span><span>3. Estudos · Aprofundamento</span><span class="flow-arrow">›</span><span>4. Estudos · Questões / TEC</span>':'')+'</div>';
  const actionableTotal=actionableRevs.length+revs.filter(r=>r.status==='Realizada').length+entries.length+displayedComplements.length;
  const actionableDone=revs.filter(r=>r.status==='Realizada').length+countStudiesDone+completedComplements.length;
  const completedPct=actionableTotal?Math.round(100*actionableDone/actionableTotal):0;
- const progress='<section class="daily-progress" aria-label="Progresso diário"><div class="daily-progress-top"><span>Progresso da agenda</span><small>'+actionableDone+'/'+actionableTotal+' atividades · '+completedPct+'% concluído</small></div><div class="daily-progress-track" role="progressbar" aria-label="Progresso diário" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+completedPct+'"><span style="width:'+completedPct+'%"></span></div></section>';
+ const progress=(!actionableTotal&&instrucoes23(date))?'': '<section class="daily-progress" aria-label="Progresso diário"><div class="daily-progress-top"><span>Progresso da agenda</span><small>'+actionableDone+'/'+actionableTotal+' atividades · '+completedPct+'% concluído</small></div><div class="daily-progress-track" role="progressbar" aria-label="Progresso diário" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+completedPct+'"><span style="width:'+completedPct+'%"></span></div></section>';
  const nextReview=[...revisionA,...revisionQ,...revisionC,...revisionOther].find(r=>r.status!=='Realizada'&&r.status!=='Não realizada'&&!r.closedNoFurtherTecReviews);
  const nextInitial=[...A,...Q].find(x=>!completed.has(x.unit.id));
  const nextComplement=scheduled.find(u=>!completed.has(u.id));
- const next=nextReview?{label:reviewStageLabel(nextReview.stage)+' · '+visibleTopicTitle(nextReview.topic),unit:findTopicUnit(nextReview.subject,nextReview.topic),stage:nextReview.stage}:nextInitial?{label:nextInitial.unit.code+' — '+nextInitial.unit.title,unit:nextInitial.unit,stage:'Estudo inicial'}:nextComplement?{label:nextComplement.code+' — '+nextComplement.title,unit:nextComplement,stage:'Estudo inicial'}:null;
- const nextMarkup=next?'<div class="next-study"><small>Próxima etapa da agenda após os reforços</small><strong>'+escapeHtml(next.label)+'</strong>'+(next.unit?'<div><button class="smallbtn" type="button" data-open-topic="'+escapeHtml(next.unit.id)+'" data-open-stage="'+escapeHtml(next.stage)+'">Abrir atividade</button></div>':'')+'</div>':'';
+ const next=nextReview?{label:reviewStageLabel(nextReview.stage)+' · '+visibleTopicTitle(nextReview.topic),unit:planById.get(nextReview.planId)||findTopicUnit(nextReview.subject,nextReview.topic),stage:nextReview.stage}:nextInitial?{label:nextInitial.unit.code+' — '+nextInitial.unit.title,unit:nextInitial.unit,stage:'Estudo inicial'}:nextComplement?{label:nextComplement.code+' — '+nextComplement.title,unit:nextComplement,stage:'Estudo inicial'}:null;
+ const nextMarkup=next&&!(budget.forecastReviews&&!nextReview)?'<div class="next-study"><small>Próxima etapa da agenda após os reforços</small><strong>'+escapeHtml(next.label)+'</strong>'+(next.unit?'<div><button class="smallbtn" type="button" data-open-topic="'+escapeHtml(next.unit.id)+'" data-open-stage="'+escapeHtml(next.stage)+'">Abrir atividade</button></div>':'')+'</div>':'';
  const groupRows=(items,toMarkup,isDone)=>{
   const pending=items.filter(x=>!isDone(x)),done=items.filter(isDone);
   return pending.map(toMarkup).join('')+(done.length?'<details class="finished-group"><summary>'+done.length+' concluída(s) / encerrada(s) · mostrar histórico</summary>'+done.map(toMarkup).join('')+'</details>':'');
@@ -4735,15 +4744,15 @@ function renderDailyStudyWorkspace(){
  '<div class="daily-weekstrip">'+days+'</div>'+painelReta23(date,budget)+
  progressHeader+progress+nextMarkup+historyPanel+pendingActivitiesPanel(backlog)+'<div class="weekly-kpi">'+metricCard('Aprofundamentos do dia',A.length)+metricCard('Tópicos de Questões do dia',Q.length)+metricCard('Complementações do dia',displayedComplements.length)+metricCard('Revisões na agenda',revs.length)+metricCard('Pendências anteriores',carryCount)+metricCard('Tempo líquido',time.known?clockMinutes(time.minutes):'N/I')+metricCard('Limite do dia',clockMinutes(dailyGoalMinutes(date))+' (TEC incluso)')+metricCard('Restante previsto',clockMinutes(budget.compulsory))+metricCard('Margem do dia',clockMinutes(budget.remaining))+'</div>'+(budget.overload?'<p class="daily-note"><strong>Atenção:</strong> carga estimada superior a '+clockMinutes(dailyGoalMinutes(date))+' líquidas em '+clockMinutes(budget.overload)+'. Ajuste prioridades sem marcar tarefas como realizadas.</p>':'')+
 
- '<div class="section-divider"><strong>1 · Revisões — realizar primeiro</strong></div>'+
+ (instrucoes23(date)&&!revs.length?'<p class="daily-note">Consulte a pauta do bloco de revisão acima. As etapas individuais aparecem após o registro do estudo correspondente.</p>':'<div class="section-divider"><strong>1 · Revisões — realizar primeiro</strong></div>'+
  panel('Revisões — aprofundamento',uiQuantity(revisionA.length,'revisão','revisões')+' de estudos de Aprofundamento (D+1, D+7 e Revisão final).',revisionA.length?groupedReviewRows(revisionA.slice().sort((a,b)=>({'D+1':0,'D+7':1,'D+30':2}[a.stage]??3)-({'D+1':0,'D+7':1,'D+30':2}[b.stage]??3))):blank)+
  panel('Revisões — questões',uiQuantity(revisionQ.length,'revisão','revisões')+' de estudos iniciais de Questões (D+1, D+7 e Revisão final).',revisionQ.length?groupedReviewRows(revisionQ.slice().sort((a,b)=>({'D+1':0,'D+7':1,'D+30':2}[a.stage]??3)-({'D+1':0,'D+7':1,'D+30':2}[b.stage]??3))):blank)+
  panel('Revisões — complementação (TEC)',uiQuantity(revisionC.length,'revisão','revisões')+' de complementação (TEC) (D+1, D+7 e Revisão final).',revisionC.length?groupedReviewRows(revisionC):blank)+
- (revisionOther.length?panel('Revisões — Sem modalidade identificada',uiQuantity(revisionOther.length,'revisão','revisões')+' sem vínculo inequívoco com uma unidade do planejamento.',groupedReviewRows(revisionOther)):'')+
- '<div class="section-divider"><strong>2 · Estudos iniciais — após as revisões</strong></div>'+
+ (revisionOther.length?panel('Revisões — Sem modalidade identificada',uiQuantity(revisionOther.length,'revisão','revisões')+' sem vínculo inequívoco com uma unidade do planejamento.',groupedReviewRows(revisionOther)):''))+
+ (reviewOnlyDay(date)&&!entries.length&&!displayedComplements.length?'':'<div class="section-divider"><strong>2 · Estudos iniciais — após as revisões</strong></div>'+
  (planWeek.index===11&&A.some(x=>x.unit.legislativePhase==='Residual')?residualTopicsToggle(A.filter(x=>x.unit.legislativePhase==='Residual').length,groupedInitialRows(A.filter(x=>x.unit.legislativePhase==='Residual'))||blank)+(A.some(x=>x.unit.legislativePhase!=='Residual')?panel('Estudos iniciais — aprofundamento','Não residuais.',groupedInitialRows(A.filter(x=>x.unit.legislativePhase!=='Residual'))):''):panel('Estudos iniciais — aprofundamento',A.length+' nesta data.',A.length?groupedInitialRows(A):blank))+
  panel('Estudos iniciais — questões',Q.length+' nesta data.',Q.length?groupedInitialRows(Q):blank)+
- panel('Complementação (TEC) — concluídas e programadas',completedComplements.length+' concluída(s) · '+scheduled.length+' pendente(s) para esta data.',displayedComplements.length?displayedComplements.map(cRow).join(''):blank);
+ panel('Complementação (TEC) — concluídas e programadas',completedComplements.length+' concluída(s) · '+scheduled.length+' pendente(s) para esta data.',displayedComplements.length?displayedComplements.map(cRow).join(''):blank));
 }
 
 // MIGRAÇÃO ADITIVA E IDPOTENTE DE CP 32 → 36, preservando histórico e IDs dos tópicos já existentes.
